@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CifraIdRouteImport } from './routes/cifra.$id'
+import { Route as EditarIdRouteImport } from './routes/editar.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CifraIdRoute = CifraIdRouteImport.update({
+  id: '/cifra/$id',
+  path: '/cifra/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EditarIdRoute = EditarIdRouteImport.update({
+  id: '/editar/$id',
+  path: '/editar/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cifra/$id': typeof CifraIdRoute
+  '/editar/$id': typeof EditarIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cifra/$id': typeof CifraIdRoute
+  '/editar/$id': typeof EditarIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/cifra/$id': typeof CifraIdRoute
+  '/editar/$id': typeof EditarIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/cifra/$id' | '/editar/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/cifra/$id' | '/editar/$id'
+  id: '__root__' | '/' | '/cifra/$id' | '/editar/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CifraIdRoute: typeof CifraIdRoute
+  EditarIdRoute: typeof EditarIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cifra/$id': {
+      id: '/cifra/$id'
+      path: '/cifra/$id'
+      fullPath: '/cifra/$id'
+      preLoaderRoute: typeof CifraIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/editar/$id': {
+      id: '/editar/$id'
+      path: '/editar/$id'
+      fullPath: '/editar/$id'
+      preLoaderRoute: typeof EditarIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CifraIdRoute: CifraIdRoute,
+  EditarIdRoute: EditarIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

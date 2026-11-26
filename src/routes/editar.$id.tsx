@@ -1,0 +1,88 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { ArrowLeft, Redo2, Undo2, Wand2, Save } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ChordSheet } from "@/components/cifra/ChordSheet";
+import { actions, newSong, useStore, type Song } from "@/lib/store";
+import { convertChordsAbove, detectKey } from "@/lib/chords";
+
+export const Route = createFileRoute("/editar/$id")({
+  head: () => ({ meta: [
+    { title: "Editar cifra — CifraShow" },
+    { name: "description", content: "Edite letra e acordes com pré-visualização ao vivo." },
+    { property: "og:title", content: "Editar cifra — CifraShow" },
+    { property: "og:description", content: "Editor de cifras com pré-visualização ao vivo." },
+  ] }),
+  component: Editor,
+});
+
+function Editor() {
+  const { id } = Route.useParams();
+  const existing = useStore((s) => s.songs.find((x) => x.id === id));
+  const fontSize = useStore((s) => s.settings.fontSize);
+  if (id !== "nova" && !existing) return <p className="p-8 text-center text-muted-foreground">Carregando…</p>;
+  return <EditorForm key={existing?.id ?? "nova"} initial={existing ?? newSong()} fontSize={fontSize} />;
+}
+
+function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) {
+  const nav = useNavigate();
+  const [meta, setMeta] = useState({ title: initial.title, artist: initial.artist, key: initial.key, bpm: initial.bpm });
+  const [text, setText] = useState(initial.content);
+  const hist = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
+  const ta = useRef<HTMLTextAreaElement>(null);
+
+  const change = (v: string) => { hist.current.past.push(text); hist.current.future = []; setText(v); };
+  const undo = () => { const p = hist.current.past.pop(); if (p !== undefined) { hist.current.future.push(text); setText(p); } };
+  const redo = () => { const f = hist.current.future.pop(); if (f !== undefined) { hist.current.past.push(text); setText(f); } };
+  const insert = (snippet: string) => {
+    const el = ta.current; if (!el) return;
+    const a = el.selectionStart, b = el.selectionEnd;
+    change(text.slice(0, a) + snippet + text.slice(b));
+    requestAnimationFrame(() => { el.focus(); el.selectionStart = el.selectionEnd = a + snippet.length; });
+  };
+  const insertChord = () => { const c = prompt("Acorde (ex.: Am7, C/E):"); if (c) insert(`[${c.trim()}]`); };
+  const save = () => {
+    const key = meta.key || detectKey(text);
+    actions.saveSong({ ...initial, ...meta, key, content: text });
+    toast.success("Cifra salva");
+    nav({ to: "/cifra/$id", params: { id: initial.id } });
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/95 px-2 py-2 backdrop-blur">
+        <Button size="icon" variant="ghost" onClick={() => history.back()} aria-label="Voltar"><ArrowLeft /></Button>
+        <h1 className="flex-1 text-lg font-bold">Editar cifra</h1>
+        <Button size="icon" variant="ghost" onClick={undo} aria-label="Desfazer"><Undo2 /></Button>
+        <Button size="icon" variant="ghost" onClick={redo} aria-label="Refazer"><Redo2 /></Button>
+        <Button onClick={save}><Save /> Salvar</Button>
+      </header>
+      <div className="grid gap-2 p-4 sm:grid-cols-4">
+        <Input className="sm:col-span-2" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="Título" />
+        <Input value={meta.artist} onChange={(e) => setMeta({ ...meta, artist: e.target.value })} placeholder="Artista" />
+        <div className="flex gap-2">
+          <Input value={meta.key} onChange={(e) => setMeta({ ...meta, key: e.target.value })} placeholder="Tom" />
+          <Input type="number" value={meta.bpm} onChange={(e) => setMeta({ ...meta, bpm: Number(e.target.value) })} placeholder="BPM" />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 px-4 pb-3">
+        <Button size="sm" variant="secondary" onClick={insertChord}>+ Acorde</Button>
+        {["INTRO", "VERSO", "PRÉ-REFRÃO", "REFRÃO", "PONTE", "SOLO", "FINAL"].map((s) => (
+          <Button key={s} size="sm" variant="outline" onClick={() => insert(`\n## ${s}\n`)}>{s}</Button>
+        ))}
+        <Button size="sm" variant="secondary" onClick={() => change(convertChordsAbove(text))}><Wand2 /> Converter acordes acima da letra</Button>
+      </div>
+      <p className="px-4 pb-2 text-xs text-muted-foreground">Coloque os acordes entre colchetes antes da sílaba: <code className="font-mono">[C]Tudo é [G]perda</code>. Seções começam com <code className="font-mono">##</code>.</p>
+      <div className="grid flex-1 gap-4 p-4 pt-0 lg:grid-cols-2">
+        <Textarea ref={ta} value={text} onChange={(e) => change(e.target.value)} spellCheck={false} className="min-h-[50vh] font-mono text-sm leading-relaxed" placeholder="Cole ou digite a cifra aqui…" />
+        <div className="rounded-xl border bg-card p-4">
+          <div className="mb-2 text-xs font-bold tracking-widest text-muted-foreground">PRÉ-VISUALIZAÇÃO</div>
+          <ChordSheet content={text} fontSize={fontSize - 2} />
+        </div>
+      </div>
+    </div>
+  );
+}
