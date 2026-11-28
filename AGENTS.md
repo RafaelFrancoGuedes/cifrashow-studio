@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Music integration
+- Keep the music store synchronous for readers, with per-account IndexedDB caches and a persisted mutation queue; Cloud rows are private and timestamp-guarded so offline edits can sync safely.
+- Store complete song and setlist DTOs in entity JSON columns; per-setlist song overrides live with the setlist to keep ordered repertoire updates atomic.
+- Run web search and extraction only in authenticated server functions; treat scraped pages as untrusted data and reject extracted content without valid chords.
+- Keep stage controls in a dedicated show route and shared browser hooks so the ordinary reader and live performance use the same scrolling behavior.

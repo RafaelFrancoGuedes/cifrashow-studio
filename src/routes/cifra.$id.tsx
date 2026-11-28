@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, Heart, Minus, Pause, Pencil, Play, Plus, Columns2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -8,6 +8,7 @@ import { ChordSheet } from "@/components/cifra/ChordSheet";
 import { ChordPanel } from "@/components/cifra/ChordDiagram";
 import { actions, useStore } from "@/lib/store";
 import { mapChords, simplifyChord, transposeChord, type SimplifyLevel } from "@/lib/chords";
+import { useAutoScroll, useWakeLock } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/cifra/$id")({
@@ -19,31 +20,6 @@ export const Route = createFileRoute("/cifra/$id")({
   ] }),
   component: CifraPage,
 });
-
-export function useAutoScroll(playing: boolean, speed: number, onEnd?: () => void) {
-  const sp = useRef(speed); sp.current = speed;
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0, last = performance.now(), acc = 0;
-    const tick = (t: number) => {
-      acc += ((t - last) / 1000) * 22 * sp.current; last = t;
-      if (acc >= 1) { const px = Math.floor(acc); acc -= px; window.scrollBy(0, px); }
-      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 2) { onEnd?.(); return; }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, onEnd]);
-}
-
-export function useWakeLock(on: boolean) {
-  useEffect(() => {
-    if (!on || !("wakeLock" in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    navigator.wakeLock.request("screen").then((l) => (lock = l)).catch(() => {});
-    return () => { lock?.release().catch(() => {}); };
-  }, [on]);
-}
 
 function CifraPage() {
   const { id } = Route.useParams();
@@ -57,7 +33,7 @@ function CifraPage() {
   const [chord, setChord] = useState<string | null>(null);
   const [bars, setBars] = useState(true);
   useWakeLock(true);
-  useAutoScroll(playing, song?.scrollSpeed ?? 1);
+  useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
 
   const content = useMemo(() => {
     if (!song) return "";

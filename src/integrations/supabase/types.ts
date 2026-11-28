@@ -14,7 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      setlists: {
+        Row: {
+          data: Json
+          deleted: boolean
+          id: string
+          updated_at: number
+          user_id: string
+        }
+        Insert: {
+          data?: Json
+          deleted?: boolean
+          id: string
+          updated_at: number
+          user_id: string
+        }
+        Update: {
+          data?: Json
+          deleted?: boolean
+          id?: string
+          updated_at?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      songs: {
+        Row: {
+          data: Json
+          deleted: boolean
+          id: string
+          updated_at: number
+          user_id: string
+        }
+        Insert: {
+          data?: Json
+          deleted?: boolean
+          id: string
+          updated_at: number
+          user_id: string
+        }
+        Update: {
+          data?: Json
+          deleted?: boolean
+          id?: string
+          updated_at?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

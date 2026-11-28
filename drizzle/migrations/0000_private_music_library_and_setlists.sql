@@ -1,0 +1,15 @@
+CREATE TABLE public.songs (id text NOT NULL, user_id uuid NOT NULL, data jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at bigint NOT NULL, deleted boolean NOT NULL DEFAULT false, PRIMARY KEY(user_id,id));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.songs TO authenticated;
+GRANT ALL ON public.songs TO service_role;
+ALTER TABLE public.songs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY songs_owner ON public.songs FOR ALL TO authenticated USING (user_id=(select auth.uid())) WITH CHECK (user_id=(select auth.uid()));
+CREATE INDEX songs_owner_updated ON public.songs(user_id,updated_at DESC);
+CREATE TABLE public.setlists (id text NOT NULL, user_id uuid NOT NULL, data jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at bigint NOT NULL, deleted boolean NOT NULL DEFAULT false, PRIMARY KEY(user_id,id));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.setlists TO authenticated;
+GRANT ALL ON public.setlists TO service_role;
+ALTER TABLE public.setlists ENABLE ROW LEVEL SECURITY;
+CREATE POLICY setlists_owner ON public.setlists FOR ALL TO authenticated USING (user_id=(select auth.uid())) WITH CHECK (user_id=(select auth.uid()));
+CREATE INDEX setlists_owner_updated ON public.setlists(user_id,updated_at DESC);
+CREATE FUNCTION public.prevent_stale_music_write() RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$ BEGIN IF NEW.updated_at < OLD.updated_at THEN RETURN OLD; END IF; RETURN NEW; END; $$;
+CREATE TRIGGER songs_last_edit BEFORE UPDATE ON public.songs FOR EACH ROW EXECUTE FUNCTION public.prevent_stale_music_write();
+CREATE TRIGGER setlists_last_edit BEFORE UPDATE ON public.setlists FOR EACH ROW EXECUTE FUNCTION public.prevent_stale_music_write();

@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ThemeSync } from "@/components/AppShell";
+import { AccountSync } from "@/components/AccountSync";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -128,9 +129,11 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+      <AccountSync>
       <ThemeSync />
       <Outlet />
       <Toaster position="top-center" />
+      </AccountSync>
     </QueryClientProvider>
   );
 }
