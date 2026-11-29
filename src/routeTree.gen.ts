@@ -16,6 +16,8 @@ import { Route as PraticarRouteImport } from './routes/praticar'
 import { Route as SetlistsRouteImport } from './routes/setlists'
 import { Route as CifraIdRouteImport } from './routes/cifra.$id'
 import { Route as EditarIdRouteImport } from './routes/editar.$id'
+import { Route as SetlistIdRouteImport } from './routes/setlist.$id'
+import { Route as ShowIdRouteImport } from './routes/show.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +54,16 @@ const EditarIdRoute = EditarIdRouteImport.update({
   path: '/editar/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SetlistIdRoute = SetlistIdRouteImport.update({
+  id: '/setlist/$id',
+  path: '/setlist/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShowIdRoute = ShowIdRouteImport.update({
+  id: '/show/$id',
+  path: '/show/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +73,8 @@ export interface FileRoutesByFullPath {
   '/setlists': typeof SetlistsRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
+  '/setlist/$id': typeof SetlistIdRoute
+  '/show/$id': typeof ShowIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +84,8 @@ export interface FileRoutesByTo {
   '/setlists': typeof SetlistsRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
+  '/setlist/$id': typeof SetlistIdRoute
+  '/show/$id': typeof ShowIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +96,8 @@ export interface FileRoutesById {
   '/setlists': typeof SetlistsRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
+  '/setlist/$id': typeof SetlistIdRoute
+  '/show/$id': typeof ShowIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +109,8 @@ export interface FileRouteTypes {
     | '/setlists'
     | '/cifra/$id'
     | '/editar/$id'
+    | '/setlist/$id'
+    | '/show/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +120,8 @@ export interface FileRouteTypes {
     | '/setlists'
     | '/cifra/$id'
     | '/editar/$id'
+    | '/setlist/$id'
+    | '/show/$id'
   id:
     | '__root__'
     | '/'
@@ -109,6 +131,8 @@ export interface FileRouteTypes {
     | '/setlists'
     | '/cifra/$id'
     | '/editar/$id'
+    | '/setlist/$id'
+    | '/show/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +143,8 @@ export interface RootRouteChildren {
   SetlistsRoute: typeof SetlistsRoute
   CifraIdRoute: typeof CifraIdRoute
   EditarIdRoute: typeof EditarIdRoute
+  SetlistIdRoute: typeof SetlistIdRoute
+  ShowIdRoute: typeof ShowIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +198,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditarIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/setlist/$id': {
+      id: '/setlist/$id'
+      path: '/setlist/$id'
+      fullPath: '/setlist/$id'
+      preLoaderRoute: typeof SetlistIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/show/$id': {
+      id: '/show/$id'
+      path: '/show/$id'
+      fullPath: '/show/$id'
+      preLoaderRoute: typeof ShowIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +223,8 @@ const rootRouteChildren: RootRouteChildren = {
   SetlistsRoute: SetlistsRoute,
   CifraIdRoute: CifraIdRoute,
   EditarIdRoute: EditarIdRoute,
+  SetlistIdRoute: SetlistIdRoute,
+  ShowIdRoute: ShowIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
