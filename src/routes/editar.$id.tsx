@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
 import { actions, newSong, useStore, type Song } from "@/lib/store";
-import { convertChordsAbove, detectKey } from "@/lib/chords";
+import { detectKey } from "@/lib/chords";
+import { formatChordContent } from '@/lib/chord-format';
 
 export const Route = createFileRoute("/editar/$id")({
   head: () => ({ meta: [
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/editar/$id")({
     { name: "description", content: "Edite letra e acordes com pré-visualização ao vivo." },
     { property: "og:title", content: "Editar cifra — CifraShow" },
     { property: "og:description", content: "Editor de cifras com pré-visualização ao vivo." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
   ] }),
   component: Editor,
 });
@@ -73,7 +76,7 @@ function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) 
         {["INTRO", "VERSO", "PRÉ-REFRÃO", "REFRÃO", "PONTE", "SOLO", "FINAL"].map((s) => (
           <Button key={s} size="sm" variant="outline" onClick={() => insert(`\n## ${s}\n`)}>{s}</Button>
         ))}
-        <Button size="sm" variant="secondary" onClick={() => change(convertChordsAbove(text))}><Wand2 /> Converter acordes acima da letra</Button>
+        <Button size="sm" variant="secondary" onClick={() => change(formatChordContent(text))}><Wand2 /> Padronizar cifra</Button>
       </div>
       <p className="px-4 pb-2 text-xs text-muted-foreground">Coloque os acordes entre colchetes antes da sílaba: <code className="font-mono">[C]Tudo é [G]perda</code>. Seções começam com <code className="font-mono">##</code>.</p>
       <div className="grid flex-1 gap-4 p-4 pt-0 lg:grid-cols-2">

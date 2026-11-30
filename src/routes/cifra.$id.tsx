@@ -3,9 +3,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, Heart, Minus, Pause, Pencil, Play, Plus, Columns2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
-import { ChordPanel } from "@/components/cifra/ChordDiagram";
 import { actions, useStore } from "@/lib/store";
 import { mapChords, simplifyChord, transposeChord, type SimplifyLevel } from "@/lib/chords";
 import { useAutoScroll, useWakeLock } from "@/lib/performance";
@@ -17,6 +15,8 @@ export const Route = createFileRoute("/cifra/$id")({
     { name: "description", content: "Cifra limpa com transposição, capotraste, rolagem automática e diagramas." },
     { property: "og:title", content: "Cifra — CifraShow" },
     { property: "og:description", content: "Leia, transponha e toque com rolagem automática." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
   ] }),
   component: CifraPage,
 });
@@ -30,7 +30,6 @@ function CifraPage() {
   const [level, setLevel] = useState<SimplifyLevel>("original");
   const [cols, setCols] = useState(false);
   const [chordsOnly, setChordsOnly] = useState(false);
-  const [chord, setChord] = useState<string | null>(null);
   const [bars, setBars] = useState(true);
   useWakeLock(true);
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
@@ -95,7 +94,7 @@ function CifraPage() {
       )}
 
       <article className="mx-auto max-w-5xl px-4 py-4" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
-        <ChordSheet content={content} fontSize={fontSize} columns={cols} chordsOnly={chordsOnly} onChord={setChord} />
+        <ChordSheet content={content} fontSize={fontSize} columns={cols} chordsOnly={chordsOnly} />
         {song.sourceUrl && <p className="mt-8 text-xs text-muted-foreground">Fonte: {song.sourceUrl} · Uso pessoal.</p>}
         <div className="mt-10">
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (confirm("Excluir esta cifra?")) { actions.deleteSong(song.id); nav({ to: "/" }); } }}><Trash2 /> Excluir cifra</Button>
@@ -108,12 +107,6 @@ function CifraPage() {
         <span className="w-10 text-right font-mono text-sm">{song.scrollSpeed.toFixed(1)}x</span>
       </div>
 
-      <Drawer open={!!chord} onOpenChange={(o) => !o && setChord(null)}>
-        <DrawerContent>
-          <DrawerHeader><DrawerTitle className="sr-only">Acorde {chord}</DrawerTitle></DrawerHeader>
-          <div className="px-4 pb-8">{chord && <ChordPanel key={chord} chord={chord} />}</div>
-        </DrawerContent>
-      </Drawer>
     </div>
   );
 }

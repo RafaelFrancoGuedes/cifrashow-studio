@@ -9,7 +9,7 @@ import { parseChord } from "@/lib/chords";
 import { click } from "@/lib/audio";
 
 export const Route = createFileRoute("/praticar")({
-  head: () => ({ meta: [{ title: "Praticar — CifraShow" }, { name: "description", content: "Metrônomo e dicionário de acordes." }, { property: "og:title", content: "Praticar — CifraShow" }, { property: "og:description", content: "Metrônomo e dicionário de acordes." }] }),
+  head: () => ({ meta: [{ title: "Praticar — CifraShow" }, { name: "description", content: "Metrônomo e dicionário de acordes." }, { property: "og:title", content: "Praticar — CifraShow" }, { property: "og:description", content: "Metrônomo e dicionário de acordes." }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
   component: Praticar,
 });
 

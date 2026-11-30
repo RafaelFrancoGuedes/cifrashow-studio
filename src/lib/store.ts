@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import Dexie, { type Table } from "dexie";
 import { toast } from "sonner";
+import { formatChordContent } from './chord-format';
 
 export type Song = {
   id: string; title: string; artist: string; key: string; capo: number; bpm: number;
@@ -128,7 +129,7 @@ export const actions = {
   saveSong(s: Song) {
     const st = load();
     const exists = st.songs.some((x) => x.id === s.id);
-    const song = { ...s, updatedAt: Date.now() };
+    const song = { ...s, content: formatChordContent(s.content), updatedAt: Date.now() };
     set({ ...st, songs: exists ? st.songs.map((x) => (x.id === s.id ? song : x)) : [song, ...st.songs] });
   },
   patchSong(id: string, p: Partial<Song>) {

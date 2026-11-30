@@ -13,6 +13,8 @@ export const Route = createFileRoute("/")({
     { name: "description", content: "Todas as suas cifras organizadas por artista, favoritas e recentes." },
     { property: "og:title", content: "Biblioteca — CifraShow" },
     { property: "og:description", content: "Suas cifras limpas e editáveis em um só lugar." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
   ] }),
   component: Biblioteca,
 });

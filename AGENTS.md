@@ -34,3 +34,4 @@ use the editor.
 - Store complete song and setlist DTOs in entity JSON columns; per-setlist song overrides live with the setlist to keep ordered repertoire updates atomic.
 - Run web search and extraction only in authenticated server functions; treat scraped pages as untrusted data and reject extracted content without valid chords.
 - Keep stage controls in a dedicated show route and shared browser hooks so the ordinary reader and live performance use the same scrolling behavior.
+- Use the pure shared chord formatter for saving, extraction and rendering, and keep chord inspection in ChordSheet with bundled diagrams so cached songs and all readers behave consistently without network requests.
