@@ -13,8 +13,10 @@ function sectionName(value: string): string {
 
 /** Shared, idempotent format for imported, edited and cached chord sheets. */
 export function formatChordContent(text: string): string {
-  const cleaned = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map((raw) => {
+  const cleaned = text.replace(/\r\n?/g, '\n').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\t/g, '    ').split('\n').map((raw) => {
     const line = raw.trimEnd();
+    // Tab headers and the site's own tab pagination ("[Tab - Solo]", "Parte 1 de 8") go with the tablature.
+    if (/^\s*\[\s*(?:tab|tablatura)\b[^\]]*\]\s*$/i.test(line) || /^\s*parte\s+\d+\s+de\s+\d+\s*$/i.test(line)) return '';
     // String labels are case-sensitive: both E and e are common in guitar tabs.
     if (/^\s*(?:[eBGDAE](?:[#b])?\s*)?[|:]\s*[-\d~hHpPbB\/\\xX().| :]+$/.test(line) && /[-\d]/.test(line)) return '';
     if (/^\s*[eBGDAE](?:[#b])?\s*[-|:][\d\s\-|~hHpPbB\/\\xX().:]+$/.test(line)) return '';
@@ -48,5 +50,15 @@ export function formatChordContent(text: string): string {
     }
     result.push(line.trimStart());
   }
-  return result.join('\n').trim();
+  // A part left empty (its tablature was removed) is dropped, so every sheet keeps the same clean outline.
+  const tidy: string[] = [];
+  result.forEach((line, i) => {
+    if (line.startsWith('## ')) {
+      const next = result.slice(i + 1).find((l) => l.trim());
+      if (!next || next.startsWith('## ')) return;
+    }
+    if (!line.trim() && (!tidy.at(-1)?.trim())) return;
+    tidy.push(line);
+  });
+  return tidy.join('\n').trim();
 }

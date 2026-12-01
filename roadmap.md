@@ -1,9 +1,9 @@
-# Integração CifraShow
-- [x] Busca automática em sites e importação limpa com fonte.
-- [x] Armazenamento privado na nuvem e migração da biblioteca local.
-- [x] Conta de acesso integrada.
-- [x] Setlists editáveis com ordenação e Modo Show.
-- [x] Verificar fluxos, testes e metadados.
-- [x] Padronizar cifras novas e existentes, preservando acordes e removendo tablaturas.
-- [x] Consultar acordes por clique, toque e passagem do dedo, também offline e no Modo Show.
-- [x] Testar importação, leitura e consulta offline.
+# Busca e leitura — CifraShow
+- [ ] Busca por artista com todas as músicas, seleção e download em lote.
+- [ ] Busca por estilo com artistas e músicas em alta, baixar tudo ou as melhores.
+- [ ] Busca por música agrupando versões de vários sites e escolhendo a melhor.
+- [ ] Fila de download contínua com progresso, pular repetidas e tentar outra fonte.
+- [ ] Importação rápida sem IA quando a página já traz a cifra limpa.
+- [ ] Cifra ajustada à largura da tela (leitura e Modo Show), com colunas automáticas.
+- [ ] Modo Show: trocar de música deslizando o dedo, como virar página.
+- [ ] Testes e verificação no navegador.
