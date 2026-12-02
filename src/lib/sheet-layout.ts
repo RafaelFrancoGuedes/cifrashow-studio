@@ -13,7 +13,8 @@ export function measureSheet(blocks: Block[], chordsOnly = false): { chars: numb
     if (chordsOnly && !hasChord) continue;
     const width = b.segments.reduce((n, s) => n + (chordsOnly ? (s.chord?.length ?? 0) + 1 : Math.max(s.text.length, s.chord ? s.chord.length + 1 : 0)), 0);
     chars = Math.max(chars, width);
-    heightEm += (hasChord && !chordsOnly ? 1.6 : 0) + 1.625 + 0.25;
+    const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
+    heightEm += (hasChord && !chordsOnly && !instrumental ? 1.6 : 0) + 1.625 + 0.25;
   }
   return { chars: Math.max(chars, 1), heightEm };
 }
@@ -31,7 +32,7 @@ export function fitLayout({ width, height, chars, heightEm, min, max, gap = 40, 
   if (!fits(one, 1)) {
     for (let columns = 2; columns <= maxColumns; columns++) {
       const size = sizeFor(columns);
-      if (size < min || size < one * 0.7) break;
+      if (size < min || size < one * 0.6) break;
       if (fits(size, columns)) { best = { fontSize: size, columns }; break; }
     }
   }

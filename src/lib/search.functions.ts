@@ -2,8 +2,8 @@ import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { z } from 'zod';
 import { generateChatCompletion } from '@lovable.dev/ai-gateway';
-import { normalizeExtraction, publicUrl, quickExtract, versionScore, type ArtistHit, type SongHit } from './search-rules';
-import { artistKey, artistSlugFromUrl, artistSongsFromMarkdown, findGenre, GENRES, isSongUrl, mergeSongs, pageHeading, siteName, slugify, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown, type CatalogArtist, type CatalogSong } from './catalog';
+import { completeness, normalizeExtraction, publicUrl, quickExtract, versionScore, type ArtistHit, type SongHit } from './search-rules';
+import { artistKey, artistSlugFromUrl, artistSongsFromMarkdown, findGenre, GENRES, isChordSite, isSongUrl, matchesQuery, mergeSongs, pageHeading, siteName, slugify, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown, type CatalogArtist, type CatalogSong } from './catalog';
 import { normalize } from './music-rules';
 import { detectKey } from './chords';
 
@@ -36,13 +36,18 @@ export const searchWeb = createServerFn({ method: 'POST' }).middleware([requireS
   const items = runs.flatMap((r) => r.status === 'fulfilled' ? r.value : []);
   if (!items.length) { const first = runs.find((r) => r.status === 'rejected'); return { songs: [], artists: [], error: first ? failure(first.reason, 'Não foi possível buscar agora.') : null }; }
   const songs = new Map<string, SongHit>(); const artists = new Map<string, ArtistHit>(); const q = normalize(data.query);
+  const qa = artistKey(data.query);
+  const artistMatch = (name: string) => { const a = artistKey(name); return a.length >= 3 && (a === qa || qa.startsWith(`${a} `) || qa.endsWith(` ${a}`)); };
   items.forEach((item, order) => {
-    if (!publicUrl.safeParse(item.url).success) return;
+    if (!publicUrl.safeParse(item.url).success || !isChordSite(item.url)) return;
     const parsed = splitPageTitle(item.title ?? '');
     const slug = artistSlugFromUrl(item.url);
-    if (!isSongUrl(item.url)) { if (slug && parsed.title) artists.set(artistKey(parsed.title), { name: parsed.title, url: item.url }); return; }
-    if (slug && parsed.artist && (q.includes(normalize(parsed.artist)) || normalize(parsed.artist).includes(q))) artists.set(artistKey(parsed.artist), { name: parsed.artist, url: item.url });
+    if (!isSongUrl(item.url)) { if (slug && parsed.title && artistMatch(parsed.title)) artists.set(artistKey(parsed.title), { name: parsed.title, url: item.url }); return; }
+    if (slug && parsed.artist && artistMatch(parsed.artist)) artists.set(artistKey(parsed.artist), { name: parsed.artist, url: `${new URL(item.url).origin}/${slug}` });
     const title = parsed.title || item.title || 'Cifra';
+    if (!matchesQuery(data.query, `${title} ${parsed.artist}`)) return;
+    // Web pages outside the known sites must show real chords to count as a version.
+    if (!slug && item.markdown !== undefined && completeness(item.markdown) < 16) return;
     const key = `${normalize(title)}|${artistKey(parsed.artist)}`;
     const version = { url: item.url, source: siteName(item.url), score: versionScore(item.url, item.markdown ?? '') + Math.max(0, 3 - order / 8), description: (item.description ?? '').slice(0, 300) };
     const hit = songs.get(key) ?? { title, artist: parsed.artist, versions: [], score: 0 };
@@ -94,7 +99,8 @@ export const styleCatalog = createServerFn({ method: 'POST' }).middleware([requi
   const [club, cifras] = await Promise.allSettled([scrape(`https://www.cifraclub.com.br/estilos/${genre.club}/`), scrape(`https://www.cifras.com.br/genero/${genre.cifras}`)]);
   const clubMd = club.status === 'fulfilled' ? club.value.markdown : ''; const cifrasMd = cifras.status === 'fulfilled' ? cifras.value.markdown : '';
   const seen = new Set<string>();
-  const artists = [...styleArtistsFromMarkdown(clubMd), ...styleArtistsFromMarkdown(cifrasMd).slice(0, 24)].filter((a) => { const k = artistKey(a.name); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 36);
+  const topCifras = cifrasMd.split(/^##\s+Todos/m)[0] ?? '';
+  const artists = [...styleArtistsFromMarkdown(clubMd), ...styleArtistsFromMarkdown(topCifras)].filter((a) => { const k = artistKey(a.name); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 36);
   const songs = styleSongsFromMarkdown(clubMd);
   const err = [club, cifras].find((r) => r.status === 'rejected');
   return { style: genre.label, songs, artists, error: songs.length || artists.length ? null : err && err.status === 'rejected' ? failure(err.reason, 'Não foi possível abrir o estilo agora.') : 'Nada encontrado para este estilo agora.' };

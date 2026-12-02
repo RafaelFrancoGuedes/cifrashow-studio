@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 export function useAutoScroll(playing: boolean, speed: number, onEnd?: () => void) {
   const sp = useRef(speed); sp.current = speed;
   const end = useRef(onEnd); end.current = onEnd;
@@ -23,4 +23,71 @@ export function useWakeLock(on: boolean) {
     void request(); document.addEventListener('visibilitychange', request);
     return () => { disposed = true; document.removeEventListener('visibilitychange', request); void lock?.release(); };
   }, [on]);
+}
+
+/**
+ * Turn pages with a sideways swipe, like a book: the page follows the finger, tilts on its spine and
+ * flips when released past a quarter of the width (or flicked). Vertical scrolling stays native.
+ * Writes --turn-next / --turn-prev (0..1) on the page's parent so hints can follow the drag.
+ */
+export function usePageSwipe(page: RefObject<HTMLElement | null>, options: { enabled: boolean; canPrev: boolean; canNext: boolean; onTurn: (direction: 1 | -1) => void }) {
+  const opts = useRef(options); opts.current = options;
+  useEffect(() => {
+    const node = page.current; if (!node || !options.enabled) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let start: { x: number; y: number; t: number; id: number } | null = null;
+    let axis: 'x' | 'y' | null = null; let dx = 0; let busy = false;
+    const hint = (x: number) => {
+      const p = Math.min(1, Math.abs(x) / (node.clientWidth * 0.25));
+      node.parentElement?.style.setProperty('--turn-next', x < 0 ? String(p) : '0');
+      node.parentElement?.style.setProperty('--turn-prev', x > 0 ? String(p) : '0');
+    };
+    const place = (x: number, animate: boolean) => {
+      const w = node.clientWidth || 1; const p = Math.max(-1, Math.min(1, x / w));
+      node.style.transition = animate ? 'transform 280ms cubic-bezier(.2,.75,.25,1), opacity 280ms ease' : 'none';
+      node.style.transformOrigin = x < 0 ? 'left center' : 'right center';
+      node.style.transform = x === 0 ? '' : `perspective(1600px) translateX(${x}px) rotateY(${p * -18}deg)`;
+      node.style.opacity = String(1 - Math.abs(p) * 0.45);
+      hint(animate ? 0 : x);
+    };
+    const reset = () => { start = null; axis = null; dx = 0; };
+    const down = (e: PointerEvent) => {
+      if (busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if ((e.target as HTMLElement | null)?.closest('[data-chord-key],button,a,input,select,textarea,[role="dialog"]')) return;
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; axis = null; dx = 0;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start || e.pointerId !== start.id) return;
+      const mx = e.clientX - start.x; const my = e.clientY - start.y;
+      if (!axis) {
+        if (Math.hypot(mx, my) < 10) return;
+        axis = Math.abs(mx) > Math.abs(my) * 1.2 ? 'x' : 'y';
+        if (axis === 'x') try { node.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      }
+      if (axis !== 'x') return;
+      dx = mx;
+      const blocked = (dx < 0 && !opts.current.canNext) || (dx > 0 && !opts.current.canPrev);
+      place(blocked ? dx * 0.2 : dx, false);
+    };
+    const up = (e: PointerEvent) => {
+      if (!start || e.pointerId !== start.id) return;
+      if (axis !== 'x') { reset(); return; }
+      const w = node.clientWidth || 1; const speed = Math.abs(dx) / Math.max(1, performance.now() - start.t);
+      const direction: 1 | -1 = dx < 0 ? 1 : -1;
+      const allowed = direction === 1 ? opts.current.canNext : opts.current.canPrev;
+      const commit = allowed && (Math.abs(dx) > w * 0.25 || (speed > 0.55 && Math.abs(dx) > 40));
+      reset();
+      if (!commit) { place(0, true); return; }
+      if (reduce) { place(0, false); opts.current.onTurn(direction); return; }
+      busy = true; place(direction === 1 ? -w : w, true);
+      window.setTimeout(() => {
+        opts.current.onTurn(direction);
+        place(direction === 1 ? w * 0.5 : -w * 0.5, false);
+        requestAnimationFrame(() => requestAnimationFrame(() => { place(0, true); busy = false; }));
+      }, 260);
+    };
+    const cancel = (e: PointerEvent) => { if (start && e.pointerId === start.id) { if (axis === 'x') place(0, true); reset(); } };
+    node.addEventListener('pointerdown', down); node.addEventListener('pointermove', move); node.addEventListener('pointerup', up); node.addEventListener('pointercancel', cancel);
+    return () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', move); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', cancel); };
+  }, [page, options.enabled]);
 }

@@ -11,7 +11,8 @@ export type Song = {
 export type SetlistItem = { transpose: number; capo: number; scrollSpeed: number };
 export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; overrides?: Record<string, SetlistItem>; updatedAt: number };
 export type Theme = "claro" | "escuro" | "palco";
-export type Settings = { theme: Theme; flats: boolean; fontSize: number };
+/** fit: the sheet sizes itself to the screen width (default on); off uses fontSize. */
+export type Settings = { theme: Theme; flats: boolean; fontSize: number; fit?: boolean };
 export type State = { songs: Song[]; setlists: Setlist[]; settings: Settings };
 
 const KEY = "cifrashow:v1";

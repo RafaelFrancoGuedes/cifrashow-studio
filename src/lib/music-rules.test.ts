@@ -9,3 +9,6 @@ describe('regras de repertório e busca', () => {
   it('aceita só links HTTPS públicos', () => { expect(publicUrl.safeParse('https://example.com/cifra').success).toBe(true); expect(publicUrl.safeParse('http://localhost/x').success).toBe(false); });
   it('rejeita importação sem acordes', () => expect(() => normalizeExtraction({ title: 'A', artist: '', key: '', capo: 0, bpm: 0, content: 'só letra' })).toThrow());
 });
+describe('links de importação', () => {
+  it('recusa texto que não é link sem quebrar a tela', () => { expect(publicUrl.safeParse('').success).toBe(false); expect(publicUrl.safeParse('nada').success).toBe(false); });
+});

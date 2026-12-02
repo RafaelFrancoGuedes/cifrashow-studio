@@ -1,52 +1,182 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useServerFn } from '@tanstack/react-start';
-import { useState } from 'react';
-import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, PageTitle } from '@/components/AppShell';
 import { useAccount } from '@/components/AccountSync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { actions, newSong, storage } from '@/lib/store';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useStore } from '@/lib/store';
 import { detectKey } from '@/lib/chords';
 import { formatChordContent } from '@/lib/chord-format';
-import { duplicateSong } from '@/lib/music-rules';
-import { publicUrl, type SearchResult } from '@/lib/search-rules';
-import { searchWeb, importWeb } from '@/lib/search.functions';
-export const Route = createFileRoute('/buscar')({ head: () => ({ meta: [{ title: 'Buscar cifras na internet — CifraShow' }, { name: 'description', content: 'Encontre versões de cifras na web e importe letras e acordes editáveis.' }, { property: 'og:title', content: 'Buscar cifras — CifraShow' }, { property: 'og:description', content: 'Busca automática e importação de cifras com fonte.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Buscar });
+import { normalize } from '@/lib/music-rules';
+import { publicUrl } from '@/lib/search-rules';
+import { GENRES, findGenre, siteName, type CatalogArtist } from '@/lib/catalog';
+import { importQueue, inLibrary, itemKey, saveImported, useImportJobs, type Extract, type ImportItem, type Job } from '@/lib/import-queue';
+import { searchWeb, importWeb, artistSongs, styleCatalog } from '@/lib/search.functions';
+import { cn } from '@/lib/utils';
+
+const MODES = [
+  { id: 'musica', label: 'Música', icon: Music, placeholder: 'Nome da música…' },
+  { id: 'artista', label: 'Artista', icon: Mic2, placeholder: 'Nome do artista ou banda…' },
+  { id: 'estilo', label: 'Estilo', icon: Disc3, placeholder: 'Sertanejo, samba, MPB…' },
+  { id: 'link', label: 'Por link', icon: Link2, placeholder: '' },
+  { id: 'texto', label: 'Colar texto', icon: ClipboardPaste, placeholder: '' },
+] as const;
+type Mode = (typeof MODES)[number]['id'];
+// zod v4 schemas plug into the router directly (Standard Schema); .catch keeps a bad URL from breaking the page.
+const searchSchema = z.object({ modo: z.string().default('musica').catch('musica'), q: z.string().default('').catch(''), fonte: z.string().default('').catch('') });
+
+export const Route = createFileRoute('/buscar')({
+  validateSearch: searchSchema,
+  head: () => ({ meta: [{ title: 'Buscar cifras na internet — CifraShow' }, { name: 'description', content: 'Busque por música, artista ou estilo nos principais sites de cifras e baixe tudo de uma vez.' }, { property: 'og:title', content: 'Buscar cifras — CifraShow' }, { property: 'og:description', content: 'Todas as músicas de um artista ou estilo, com a melhor versão de cada cifra.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
+  component: Buscar,
+});
+
+/** A song row in any result list. */
+type Row = ImportItem & { rank: number; note?: string };
+const HOUR = 60 * 60_000;
+
 function Buscar() {
-  const nav = useNavigate(); const { user } = useAccount();
-  const search = useServerFn(searchWeb); const extract = useServerFn(importWeb);
-  const [mode, setMode] = useState<'web' | 'link' | 'texto'>('web');
-  const [query, setQuery] = useState(''); const [url, setUrl] = useState('');
-  const [title, setTitle] = useState(''); const [artist, setArtist] = useState(''); const [text, setText] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]); const [searched, setSearched] = useState(false);
-  const [busy, setBusy] = useState(''); const [error, setError] = useState(''); const [selected, setSelected] = useState<string[]>([]);
-  const [progress, setProgress] = useState('');
-  const save = (data: Parameters<typeof newSong>[0]) => {
-    const existing = duplicateSong(storage.snapshot().songs, data?.title ?? '', data?.artist ?? '');
-    if (existing) { toast.info('Esta música já está na biblioteca. Suas edições foram preservadas.'); return existing.id; }
-    const song = newSong(data); actions.saveSong(song); toast.success(`Salva: ${song.title}`); return song.id;
-  };
-  const find = async () => { if (!query.trim() || busy) return; setBusy('search'); setError(''); setResults([]); setSelected([]); setSearched(false); try { const r = await search({ data: { query } }); setResults(r.results); setError(r.error ?? ''); setSearched(true); } catch { setError('Entre na sua conta e confira a conexão para buscar.'); } finally { setBusy(''); } };
-  const importOne = async (link: string, open = true) => {
-    const checked = publicUrl.safeParse(link); if (!checked.success) { setError('Use um link HTTPS público de uma cifra.'); return; }
-    setBusy(link); setError('');
-    try { const r = await extract({ data: { url: checked.data } }); if (!r.song) { setError(r.error ?? 'Cifra não encontrada.'); return; } const id = save(r.song); if (open) await nav({ to: '/cifra/$id', params: { id } }); }
-    catch { setError('Não foi possível importar. Confira sua conta e conexão.'); } finally { setBusy(''); }
-  };
-  const importBatch = async () => { for (const [i, link] of selected.entries()) { setProgress(`${i + 1} de ${selected.length}`); await importOne(link, false); } setProgress('Importação concluída'); setSelected([]); };
+  const search = Route.useSearch(); const navigate = useNavigate({ from: '/buscar' });
+  const mode: Mode = MODES.find((m) => m.id === search.modo)?.id ?? 'musica';
+  const q = search.q.trim().slice(0, 120);
+  const fonte = publicUrl.safeParse(search.fonte).success ? search.fonte : '';
+  const { user } = useAccount();
+  const findSongs = useServerFn(searchWeb); const findArtist = useServerFn(artistSongs); const findStyle = useServerFn(styleCatalog); const extract: Extract = useServerFn(importWeb);
+  const [draft, setDraft] = useState(q);
+  useEffect(() => { setDraft(q); }, [q, mode]);
+  const go = (next: { modo?: Mode; q?: string; fonte?: string }) => void navigate({ to: '.', search: (prev) => ({ ...prev, fonte: '', ...next }) });
+
+  const enabled = !!user && q.length >= 2;
+  const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && mode === 'musica', staleTime: HOUR });
+  const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : {}) } }), enabled: enabled && mode === 'artista', staleTime: HOUR });
+  const styleQ = useQuery({ queryKey: ['busca', 'estilo', q], queryFn: () => findStyle({ data: { style: q } }), enabled: enabled && mode === 'estilo', staleTime: HOUR });
+  const active = mode === 'musica' ? songsQ : mode === 'artista' ? artistQ : mode === 'estilo' ? styleQ : null;
+  const problem = active?.isError ? 'Entre na sua conta e confira a conexão para buscar.' : active?.data?.error ?? '';
+
+  const webRows = useMemo<Row[]>(() => (songsQ.data?.songs ?? []).map((s, i) => ({ title: s.title, artist: s.artist, sources: s.versions.map((v) => v.url), rank: i + 1 })), [songsQ.data]);
+  const modeInfo = MODES.find((m) => m.id === mode) ?? MODES[0];
+  const genreGuess = mode === 'musica' && q ? findGenre(q) : undefined;
+
   return <AppShell><PageTitle>Buscar cifras</PageTitle>
-    <div className="mb-6 flex flex-wrap gap-2">{([{ id: 'web', label: 'Internet', icon: Search }, { id: 'link', label: 'Por link', icon: Link2 }, { id: 'texto', label: 'Colar texto', icon: ClipboardPaste }] as const).map((m) => <Button key={m.id} variant={mode === m.id ? 'default' : 'secondary'} onClick={() => { setMode(m.id); setError(''); }}><m.icon />{m.label}</Button>)}</div>
+    <div className="mb-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Tipo de busca">{MODES.map((m) => <Button key={m.id} role="tab" aria-selected={mode === m.id} size="sm" variant={mode === m.id ? 'default' : 'secondary'} className="shrink-0" onClick={() => go({ modo: m.id, q: m.id === 'link' || m.id === 'texto' ? '' : mode === 'estilo' || m.id === 'estilo' ? '' : q })}><m.icon />{m.label}</Button>)}</div>
     {mode !== 'texto' && !user && <div className="mb-5 flex flex-wrap items-center gap-3 border-y py-4"><p className="text-sm text-muted-foreground">Entre para buscar e guardar cifras na sua conta.</p><Button asChild variant="outline"><Link to="/conta">Entrar</Link></Button></div>}
-    {mode === 'web' && <><form onSubmit={(e) => { e.preventDefault(); void find(); }} className="flex gap-2"><Input aria-label="Buscar música ou artista" placeholder="Música ou artista…" value={query} maxLength={300} onChange={(e) => setQuery(e.target.value)} className="h-12" /><Button type="submit" className="h-12 shrink-0" disabled={!user || !!busy || query.trim().length < 2}>{busy === 'search' ? <LoaderCircle className="animate-spin" /> : <Search />}Buscar</Button></form>
-    {searched && results.length === 0 && !error && <p className="py-10 text-muted-foreground">Nenhuma cifra encontrada. Tente o título com o nome do artista.</p>}
-    <div className="mt-6 divide-y">{results.map((r, i) => <article key={r.url} className="py-5"><div className="flex gap-3"><input type="checkbox" aria-label={`Selecionar ${r.title}`} className="mt-1 size-5 shrink-0 accent-primary" checked={selected.includes(r.url)} disabled={!!busy} onChange={(e) => setSelected(e.target.checked ? [...selected, r.url] : selected.filter((s) => s !== r.url))} /><div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{r.source}</span>{i === 0 && r.score > 5 && <span className="font-bold text-section">Mais acordes encontrados</span>}</div><h2 className="break-words text-lg font-bold">{r.title}</h2><p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.description}</p><div className="mt-3 flex flex-wrap gap-2"><Button disabled={!!busy} onClick={() => void importOne(r.url)}>{busy === r.url ? <LoaderCircle className="animate-spin" /> : <Download />}Importar cifra</Button><Button asChild variant="ghost"><a href={r.url} target="_blank" rel="noreferrer"><ExternalLink />Fonte</a></Button></div></div></div></article>)}</div>
-    {selected.length > 0 && <Button disabled={!!busy} onClick={() => void importBatch()}><Download />Importar selecionadas ({selected.length})</Button>}{progress && <p role="status" className="mt-3 text-sm">{progress}</p>}</>}
-    {mode === 'link' && <form className="flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void importOne(url); }}><Input aria-label="Link da cifra" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} /><Button disabled={!user || !!busy || !url}>{busy ? <LoaderCircle className="animate-spin" /> : <Download />}Importar link</Button></form>}
-    {mode === 'texto' && <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input placeholder="Título" aria-label="Título" value={title} onChange={(e) => setTitle(e.target.value)} /><Input placeholder="Artista" aria-label="Artista" value={artist} onChange={(e) => setArtist(e.target.value)} /></div><Textarea className="min-h-72 font-mono text-sm" aria-label="Texto da cifra" placeholder="Cole a cifra…" value={text} onChange={(e) => setText(e.target.value)} /><Button disabled={!text.trim()} onClick={() => { const content = formatChordContent(text); const id = save({ title: title || 'Sem título', artist, content, key: detectKey(content) }); void nav({ to: '/cifra/$id', params: { id } }); }}>Importar cifra</Button></div>}
-    {error && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{error}</p>}
-    <p className="mt-8 text-xs text-muted-foreground">Cifras para uso pessoal. Direitos reservados aos autores. Alguns sites podem bloquear a importação.</p>
+
+    {(mode === 'musica' || mode === 'artista' || mode === 'estilo') && <form onSubmit={(e) => { e.preventDefault(); if (draft.trim().length >= 2) go({ q: draft.trim() }); }} className="flex gap-2">
+      <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" /><Input aria-label={modeInfo.placeholder} placeholder={modeInfo.placeholder} value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} className="h-12 pl-10 text-base" />{draft && <button type="button" aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground" onClick={() => { setDraft(''); if (mode === 'estilo') go({ q: '' }); }}><X className="size-4" /></button>}</div>
+      <Button type="submit" className="h-12 shrink-0" disabled={!user || draft.trim().length < 2}>{active?.isFetching ? <LoaderCircle className="animate-spin" /> : <Search />}<span className="hidden sm:inline">Buscar</span></Button>
+    </form>}
+
+    {mode === 'estilo' && <div className="mt-4 flex flex-wrap gap-2">{GENRES.map((g) => <Button key={g.id} size="sm" variant={normalize(q) === normalize(g.label) || q === g.id ? 'default' : 'outline'} className="rounded-full" disabled={!user} onClick={() => go({ q: g.label })}>{g.label}</Button>)}</div>}
+
+    {active?.isFetching && !active.data && <Searching mode={mode} />}
+    {problem && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{problem}</p>}
+
+    {mode === 'musica' && q && songsQ.data && <div className="mt-6">
+      {(songsQ.data.artists.length > 0 || genreGuess) && <div className="mb-5 flex flex-wrap gap-2">{songsQ.data.artists.map((a) => <ShortcutCard key={a.url} icon={<Mic2 className="size-5" />} label="Todas as músicas de" title={a.name} onClick={() => go({ modo: 'artista', q: a.name, fonte: a.url })} />)}{genreGuess && <ShortcutCard icon={<Disc3 className="size-5" />} label="Estilo" title={genreGuess.label} onClick={() => go({ modo: 'estilo', q: genreGuess.label })} />}</div>}
+      {webRows.length > 0 ? <SongList rows={webRows} showArtist extract={extract} order="rank" label="Versões encontradas na web, a melhor primeiro" /> : !problem && <Empty>Nenhuma cifra encontrada. <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => go({ modo: 'artista' })}>Buscar “{q}” como artista</button></Empty>}
+    </div>}
+
+    {mode === 'artista' && q && artistQ.data && artistQ.data.songs.length > 0 && <div className="mt-6">
+      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistQ.data.artist}</h2></div>
+      <SongList key={artistQ.data.artist} rows={artistQ.data.songs} extract={extract} order="rank" label={`${artistQ.data.songs.length} músicas · mais tocadas primeiro`} />
+    </div>}
+
+    {mode === 'estilo' && q && styleQ.data && <div className="mt-6 space-y-8">
+      <h2 className="text-2xl font-extrabold">{styleQ.data.style}</h2>
+      {styleQ.data.artists.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Artistas</h3><ArtistStrip artists={styleQ.data.artists} onPick={(a) => go({ modo: 'artista', q: a.name, fonte: a.url })} /></section>}
+      {styleQ.data.songs.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Mais tocadas da semana</h3><SongList key={styleQ.data.style} rows={styleQ.data.songs} showArtist extract={extract} order="rank" label={`${styleQ.data.songs.length} músicas em alta`} /></section>}
+    </div>}
+
+    {mode === 'link' && <LinkImport extract={extract} disabled={!user} />}
+    {mode === 'texto' && <TextImport />}
+    <p className="mt-8 text-xs text-muted-foreground">Cifras para uso pessoal. Direitos reservados aos autores. Buscamos no Cifra Club, Cifras.com.br e em toda a web; alguns sites podem bloquear a importação.</p>
   </AppShell>;
+}
+
+function Searching({ mode }: { mode: Mode }) {
+  const text = mode === 'artista' ? 'Reunindo todas as músicas do artista nos sites de cifras…' : mode === 'estilo' ? 'Buscando artistas e músicas em alta…' : 'Procurando no Cifra Club, Cifras.com.br e em toda a web…';
+  return <div className="mt-6" role="status"><p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{text}</p>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-14 w-full" />)}</div>;
+}
+const Empty = ({ children }: { children: ReactNode }) => <p className="py-10 text-muted-foreground">{children}</p>;
+function ShortcutCard({ icon, label, title, onClick }: { icon: ReactNode; label: string; title: string; onClick: () => void }) {
+  return <button onClick={onClick} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-primary">{icon}</span><span className="min-w-0"><span className="block text-xs text-muted-foreground">{label}</span><span className="block truncate font-bold">{title}</span></span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></button>;
+}
+function ArtistStrip({ artists, onPick }: { artists: CatalogArtist[]; onPick: (a: CatalogArtist) => void }) {
+  return <div className="flex flex-wrap gap-2">{artists.map((a) => <Button key={a.url} variant="secondary" className="rounded-full" onClick={() => onPick(a)}><Mic2 />{a.name}</Button>)}</div>;
+}
+
+const PAGE = 60;
+/** Selectable song list with filter, sorting, "best" picks and batch download into the library. */
+function SongList({ rows, showArtist, extract, order: initialOrder, label }: { rows: Row[]; showArtist?: boolean; extract: Extract; order: 'rank' | 'az'; label: string }) {
+  const library = useStore((s) => s.songs); const jobs = useImportJobs();
+  const [filter, setFilter] = useState(''); const [order, setOrder] = useState(initialOrder); const [selected, setSelected] = useState<Set<string>>(new Set()); const [limit, setLimit] = useState(PAGE);
+  const byKey = useMemo(() => new Map(jobs.map((j) => [j.key, j])), [jobs]);
+  const list = useMemo(() => {
+    const f = normalize(filter);
+    const items = rows.map((r) => ({ ...r, key: itemKey(r.title, r.artist), saved: inLibrary(library, r.title, r.artist) })).filter((r) => !f || normalize(`${r.title} ${r.artist}`).includes(f));
+    return order === 'az' ? [...items].sort((a, b) => a.title.localeCompare(b.title, 'pt')) : items;
+  }, [rows, filter, order, library]);
+  const missing = list.filter((r) => !r.saved && byKey.get(r.key)?.status !== 'done');
+  const savedCount = list.length - missing.length;
+  const toggle = (key: string, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n; });
+  const download = (items: typeof list) => {
+    const todo = items.filter((r) => !r.saved);
+    if (!todo.length) { toast.info('Essas músicas já estão na biblioteca.'); return; }
+    if (todo.length > 25 && !confirm(`Baixar ${todo.length} cifras? Leva alguns minutos; você pode continuar usando o app enquanto isso.`)) return;
+    importQueue.add(todo.map(({ title, artist, sources }) => ({ title, artist, sources })), extract);
+    setSelected(new Set());
+    toast.success(todo.length === 1 ? 'Baixando cifra…' : `${todo.length} cifras na fila de download.`);
+  };
+  const chosen = list.filter((r) => selected.has(r.key));
+  return <div>
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span className="mr-auto text-muted-foreground">{label}{savedCount > 0 && ` · ${savedCount} já na biblioteca`}</span>
+      <Button size="sm" variant="ghost" onClick={() => setOrder(order === 'rank' ? 'az' : 'rank')}>{order === 'rank' ? <><ArrowDownAZ />A–Z</> : <><Flame />Populares</>}</Button></div>
+    {rows.length > 12 && <Input aria-label="Filtrar músicas" placeholder={`Filtrar ${rows.length} músicas…`} value={filter} onChange={(e) => { setFilter(e.target.value); setLimit(PAGE); }} className="mb-3" />}
+    <div className="mb-3 flex flex-wrap gap-2">
+      <Button size="sm" onClick={() => download(list)} disabled={!missing.length}><Download />Baixar todas ({missing.length})</Button>
+      {list.length > 10 && <Button size="sm" variant="secondary" onClick={() => setSelected(new Set(missing.slice(0, 10).map((r) => r.key)))}><Flame />Selecionar as 10 melhores</Button>}
+      <Button size="sm" variant="secondary" onClick={() => setSelected(selected.size === missing.length ? new Set() : new Set(missing.map((r) => r.key)))} disabled={!missing.length}>{selected.size && selected.size === missing.length ? 'Limpar seleção' : 'Selecionar todas'}</Button>
+    </div>
+    <ul className="divide-y rounded-xl border bg-card">{list.slice(0, limit).map((r, index) => {
+      const job = byKey.get(r.key); const songId = r.saved?.id ?? job?.songId;
+      return <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
+        <input type="checkbox" aria-label={`Selecionar ${r.title}`} className="size-5 accent-primary disabled:opacity-30" disabled={!!r.saved} checked={selected.has(r.key)} onChange={(e) => toggle(r.key, e.target.checked)} />
+        <div className="min-w-0"><p className="truncate font-semibold"><span className="mr-2 font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{r.title}</p>
+          <p className="truncate text-xs text-muted-foreground">{[showArtist && r.artist, ...[...new Set(r.sources.map(siteName))]].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
+        <RowAction job={job} songId={songId} onDownload={() => download([r])} source={r.sources[0]} title={r.title} />
+      </li>;
+    })}</ul>
+    {list.length > limit && <Button variant="ghost" className="mt-2 w-full" onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({list.length - limit})</Button>}
+    {list.length === 0 && <Empty>Nenhuma música com esse nome nesta lista.</Empty>}
+    {chosen.length > 0 && <div className={cn("sticky z-30 mt-4 flex items-center justify-between gap-3 rounded-2xl border bg-card p-3 shadow-[var(--shadow-soft)]", jobs.length ? "bottom-40 md:bottom-28" : "bottom-20 md:bottom-4")}><span className="text-sm font-semibold">{chosen.length} selecionada{chosen.length === 1 ? '' : 's'}</span><Button onClick={() => download(chosen)}><Download />Baixar selecionadas</Button></div>}
+  </div>;
+}
+function RowAction({ job, songId, onDownload, source, title }: { job: Job | undefined; songId: string | undefined; onDownload: () => void; source: string | undefined; title: string }) {
+  if (songId && job?.status !== 'importing') return <Button asChild size="sm" variant="ghost" className="text-section"><Link to="/cifra/$id" params={{ id: songId }} aria-label={`Abrir ${title}`}><Check />Abrir</Link></Button>;
+  if (job?.status === 'waiting') return <span className="px-2 text-xs text-muted-foreground">Na fila</span>;
+  if (job?.status === 'importing') return <span className="flex items-center gap-1 px-2 text-xs text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Baixando</span>;
+  return <div className="flex items-center">{source && <Button asChild size="icon" variant="ghost" className="hidden sm:inline-flex"><a href={source} target="_blank" rel="noreferrer" aria-label={`Ver ${title} no site`}><ExternalLink /></a></Button>}<Button size="sm" variant={job?.status === 'error' ? 'outline' : 'secondary'} onClick={onDownload} aria-label={`Baixar ${title}`}>{job?.status === 'error' ? <RotateCcw /> : <Download />}<span className="hidden sm:inline">{job?.status === 'error' ? 'Tentar de novo' : 'Baixar'}</span></Button></div>;
+}
+
+function LinkImport({ extract, disabled }: { extract: Extract; disabled: boolean }) {
+  const nav = useNavigate(); const [url, setUrl] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const run = async () => {
+    const checked = publicUrl.safeParse(url); if (!checked.success) { setError('Use um link HTTPS público de uma cifra.'); return; }
+    setBusy(true); setError('');
+    try { const r = await extract({ data: { url: checked.data } }); if (!r.song) { setError(r.error ?? 'Cifra não encontrada.'); return; } const saved = saveImported(r.song); toast[saved.existed ? 'info' : 'success'](saved.existed ? 'Esta música já está na biblioteca. Suas edições foram preservadas.' : `Salva: ${r.song.title}`); await nav({ to: '/cifra/$id', params: { id: saved.id } }); }
+    catch { setError('Não foi possível importar. Confira sua conta e conexão.'); } finally { setBusy(false); }
+  };
+  return <><form className="flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void run(); }}><Input aria-label="Link da cifra" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} className="h-12" /><Button className="h-12" disabled={disabled || busy || !url}>{busy ? <LoaderCircle className="animate-spin" /> : <Download />}Importar link</Button></form>
+    {error && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{error}</p>}</>;
+}
+function TextImport() {
+  const nav = useNavigate(); const [title, setTitle] = useState(''); const [artist, setArtist] = useState(''); const [text, setText] = useState('');
+  return <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input placeholder="Título" aria-label="Título" value={title} onChange={(e) => setTitle(e.target.value)} /><Input placeholder="Artista" aria-label="Artista" value={artist} onChange={(e) => setArtist(e.target.value)} /></div><Textarea className="min-h-72 font-mono text-sm" aria-label="Texto da cifra" placeholder="Cole a cifra…" value={text} onChange={(e) => setText(e.target.value)} /><Button disabled={!text.trim()} onClick={() => { const content = formatChordContent(text); const saved = saveImported({ title: title || 'Sem título', artist, content, key: detectKey(content) }); toast[saved.existed ? 'info' : 'success'](saved.existed ? 'Esta música já está na biblioteca. Suas edições foram preservadas.' : 'Cifra salva'); void nav({ to: '/cifra/$id', params: { id: saved.id } }); }}>Importar cifra</Button></div>;
 }

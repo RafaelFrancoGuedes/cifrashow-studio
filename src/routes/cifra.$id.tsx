@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ArrowLeft, Heart, Minus, Pause, Pencil, Play, Plus, Columns2, RotateCcw, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, Heart, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
@@ -24,7 +24,9 @@ export const Route = createFileRoute("/cifra/$id")({
 function CifraPage() {
   const { id } = Route.useParams();
   const song = useStore((s) => s.songs.find((x) => x.id === id));
-  const { flats, fontSize } = useStore((s) => s.settings);
+  const { flats, fontSize, fit: fitSetting } = useStore((s) => s.settings);
+  const fit = fitSetting !== false; const fitted = useRef(fontSize);
+  const resize = (d: number) => actions.settings({ fit: false, fontSize: Math.max(12, Math.min(40, Math.round((fit ? fitted.current : fontSize) + d))) });
   const nav = useNavigate();
   const [playing, setPlaying] = useState(false);
   const [level, setLevel] = useState<SimplifyLevel>("original");
@@ -79,8 +81,8 @@ function CifraPage() {
             </select>
             {song.capo > 0 && <span className="text-muted-foreground">Formas de {shapeKey} soando em {keyNow}</span>}
             <span className="ml-auto flex items-center gap-1">
-              <Button size="icon" variant="outline" onClick={() => actions.settings({ fontSize: Math.max(12, fontSize - 1) })} aria-label="Diminuir fonte">A−</Button>
-              <Button size="icon" variant="outline" onClick={() => actions.settings({ fontSize: Math.min(30, fontSize + 1) })} aria-label="Aumentar fonte">A+</Button>
+              <Button size="icon" variant="outline" onClick={() => resize(-1)} aria-label="Diminuir fonte">A−</Button>
+              <Button size="icon" variant="outline" onClick={() => resize(1)} aria-label="Aumentar fonte">A+</Button>
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -88,13 +90,14 @@ function CifraPage() {
               <button key={l} onClick={() => setLevel(l)} className={cn("h-9 rounded-full px-3 font-semibold capitalize", level === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>{l}</button>
             ))}
             <button onClick={() => setChordsOnly(!chordsOnly)} className={cn("h-9 rounded-full px-3 font-semibold", chordsOnly ? "bg-primary text-primary-foreground" : "bg-secondary")}>Só acordes</button>
-            <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => setCols(!cols)}><Columns2 /> Colunas</Button>
+            <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
+            {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => setCols(!cols)}><Columns2 /> Colunas</Button>}
           </div>
         </div>
       )}
 
-      <article className="mx-auto max-w-5xl px-4 py-4" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
-        <ChordSheet content={content} fontSize={fontSize} columns={cols} chordsOnly={chordsOnly} />
+      <article className="w-full px-3 py-4 sm:px-6 lg:px-10" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
+        <ChordSheet content={content} fontSize={fontSize} columns={cols} chordsOnly={chordsOnly} {...(fit ? { fit: { min: 13, max: 32, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} />
         {song.sourceUrl && <p className="mt-8 text-xs text-muted-foreground">Fonte: {song.sourceUrl} · Uso pessoal.</p>}
         <div className="mt-10">
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (confirm("Excluir esta cifra?")) { actions.deleteSong(song.id); nav({ to: "/" }); } }}><Trash2 /> Excluir cifra</Button>

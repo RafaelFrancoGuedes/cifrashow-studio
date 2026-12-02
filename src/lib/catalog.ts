@@ -130,9 +130,25 @@ export function mergeSongs(lists: CatalogSong[][]): CatalogSong[] {
   return [...byKey.values()].sort((a, b) => a.rank - b.rank);
 }
 
-/** "Boate Azul - Bruno & Marrone - Cifra Club" → title and artist. */
+/** "Boate Azul - Bruno & Marrone - Cifra Club" / "EVIDÊNCIAS CHORDS by X @ Ultimate-Guitar.Com" → title and artist. */
 export function splitPageTitle(raw: string): { title: string; artist: string } {
-  const base = raw.split('|')[0]?.replace(/\s+-\s+(cifra club|cifras?|letras\.mus\.br|ultimate guitar.*)\s*$/i, '').replace(/\s*\((cifra|cifras|chords|acordes)[^)]*\)\s*$/i, '').replace(/^cifra\s+(de\s+)?/i, '').trim() ?? '';
-  const [title = '', ...rest] = base.split(/\s+-\s+/);
-  return { title: title.replace(/\s+(cifra|chords|acordes)$/i, '').trim(), artist: rest.join(' - ').replace(/\s+(cifra|chords|acordes)$/i, '').trim() };
+  let base = (raw.split('|')[0] ?? '').replace(/\s+@\s+.*$/, '').replace(/\s+[-–—]\s+(cifra club|cifras?(\.com\.br)?|letras\.mus\.br|ultimate guitar.*|cifra e ritmos.*|cifra simplificada.*)\s*$/i, '').trim();
+  const by = /^(.*?)\s+(?:ukulele\s+)?(?:chords|tabs|chords\s*&\s*tabs|cifra|cifras|acordes)\s+(?:by|de|por)\s+(.+)$/i.exec(base);
+  if (by) return { title: titleCase(by[1] ?? ''), artist: (by[2] ?? '').trim() };
+  base = base.replace(/\s*\((cifra|cifras|chords|acordes)[^)]*\)\s*$/i, '').replace(/^(cifra|cifras)\s+(da música\s+|de\s+|do\s+|da\s+)?/i, '').replace(/\s+(cifras?\s+e\s+tablaturas|cifras?|chords|acordes)$/i, '').trim();
+  const [title = '', ...rest] = base.split(/\s+[-–—]\s+/);
+  return { title: titleCase(title.replace(/^["“]|["”]$/g, '').trim()), artist: rest.join(' - ').replace(/\s+(cifras?|chords|acordes)$/i, '').trim() };
+}
+/** "EVIDÊNCIAS" → "Evidências"; mixed-case titles are kept as written. */
+const titleCase = (s: string) => s === s.toUpperCase() && /[A-ZÀ-Ú]{3}/.test(s) ? s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : s;
+
+const NOT_CHORDS = /(^|\.)(youtube\.com|youtu\.be|scribd\.com|instagram\.com|facebook\.com|tiktok\.com|spotify\.com|deezer\.com|music\.apple\.com|wikipedia\.org|letras\.mus\.br|letras\.com|vagalume\.com\.br|revista\.cifras\.com\.br|pinterest\.com)$/;
+/** Pages that never hold a usable chord sheet (videos, lyrics-only sites, news). */
+export const isChordSite = (url: string) => { try { return !NOT_CHORDS.test(new URL(url).hostname); } catch { return false; } };
+/** Does a found title/artist actually match what the user typed? At least half of the query words must appear. */
+export function matchesQuery(query: string, text: string) {
+  const words = normalize(query).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  if (!words.length) return true;
+  const hay = normalize(text);
+  return words.filter((w) => hay.includes(w)).length >= Math.ceil(words.length / 2);
 }
