@@ -1,0 +1,45 @@
+import { supabaseAdmin } from '@/integrations/supabase/client.server';
+import { formatChordContent } from './chord-format';
+import { catalogKeys, hasChords } from './shared-catalog';
+
+export type SharedSong = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl?: string | undefined };
+const COLUMNS = 'id,title,artist,key,capo,bpm,content,source_url,contributed_by,downloads';
+
+/** Catalog entry by id, by title and artist, or by the page it was imported from. */
+export async function findShared(target: { catalogId?: string | undefined; title?: string | undefined; artist?: string | undefined; url?: string | undefined }) {
+  const table = () => supabaseAdmin.from('catalog_songs').select(COLUMNS);
+  const keys = target.title ? catalogKeys(target.title, target.artist ?? '') : null;
+  const { data, error } = target.catalogId ? await table().eq('id', target.catalogId).maybeSingle()
+    : keys ? await table().eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle()
+    : target.url ? await table().eq('source_url', target.url).limit(1).maybeSingle()
+    : { data: null, error: null };
+  if (error) throw error;
+  if (!data) return null;
+  await supabaseAdmin.from('catalog_songs').update({ downloads: data.downloads + 1 }).eq('id', data.id);
+  return { catalogId: data.id, title: data.title, artist: data.artist, key: data.key, capo: data.capo, bpm: data.bpm, content: data.content, sourceUrl: data.source_url ?? '' };
+}
+
+/**
+ * Adds a clean sheet to the shared catalog, once per song. The person who added it may later
+ * replace it with their edited version; everyone else keeps reading it. Returns the entry id.
+ */
+export async function shareToCatalog(song: SharedSong, userId: string): Promise<string | null> {
+  const content = formatChordContent(song.content);
+  if (!song.title.trim() || !hasChords(content)) return null;
+  const keys = catalogKeys(song.title, song.artist);
+  const fields = { title: song.title.trim(), artist: song.artist.trim(), key: song.key.slice(0, 12), capo: Math.round(song.capo) || 0, bpm: Math.round(song.bpm) || 0, content, ...(song.sourceUrl ? { source_url: song.sourceUrl } : {}) };
+  const { data: existing, error } = await supabaseAdmin.from('catalog_songs').select('id,contributed_by,content').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
+  if (error) throw error;
+  if (!existing) {
+    const created = await supabaseAdmin.from('catalog_songs').upsert({ ...keys, ...fields, contributed_by: userId }, { onConflict: 'title_key,artist_key', ignoreDuplicates: true }).select('id').maybeSingle();
+    if (created.error) throw created.error;
+    if (created.data) return created.data.id;
+    const again = await supabaseAdmin.from('catalog_songs').select('id').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
+    return again.data?.id ?? null;
+  }
+  if (existing.contributed_by === userId && existing.content !== content) {
+    const updated = await supabaseAdmin.from('catalog_songs').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', existing.id).eq('contributed_by', userId);
+    if (updated.error) throw updated.error;
+  }
+  return existing.id;
+}

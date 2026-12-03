@@ -4,12 +4,12 @@ import { actions, newSong, storage, type Song } from './store';
 import { duplicateSong, normalize } from './music-rules';
 import { artistKey } from './catalog';
 
-/** Song chosen in a list: known title/artist plus every page that has it, best first. */
-export type ImportItem = { title: string; artist: string; sources: string[] };
+/** Song chosen in a list: known title/artist, its shared catalog entry when there is one, and every page that has it, best first. */
+export type ImportItem = { title: string; artist: string; sources: string[]; catalogId?: string };
 export type JobStatus = 'waiting' | 'importing' | 'done' | 'skipped' | 'error';
 export type Job = ImportItem & { key: string; status: JobStatus; message?: string; songId?: string };
-type Extracted = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl: string };
-export type Extract = (input: { data: { url: string; title?: string; artist?: string } }) => Promise<{ song: Extracted | null; error: string | null }>;
+type Extracted = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl: string; catalogId?: string };
+export type Extract = (input: { data: { url?: string; catalogId?: string; title?: string; artist?: string } }) => Promise<{ song: Extracted | null; error: string | null }>;
 
 export const itemKey = (title: string, artist: string) => `${normalize(title)}|${artistKey(artist)}`;
 /** The library song matching a found song, if it was already saved. */
@@ -36,10 +36,11 @@ async function run(job: Job) {
   if (existing) { patch(job.key, { status: 'skipped', songId: existing.id, message: 'Já estava na biblioteca' }); return; }
   patch(job.key, { status: 'importing' });
   let message = 'Não foi possível importar.';
-  for (const url of job.sources.slice(0, 3)) {
+  const targets = [...(job.catalogId ? [{ catalogId: job.catalogId }] : []), ...job.sources.slice(0, 3).map((url) => ({ url }))];
+  for (const target of targets) {
     if (stopped || !extract) { message = 'Cancelada'; break; }
     try {
-      const r = await extract({ data: { url, ...(job.title ? { title: job.title } : {}), ...(job.artist ? { artist: job.artist } : {}) } });
+      const r = await extract({ data: { ...target, ...(job.title ? { title: job.title } : {}), ...(job.artist ? { artist: job.artist } : {}) } });
       if (r.song) { const saved = saveImported(r.song); patch(job.key, { status: saved.existed ? 'skipped' : 'done', songId: saved.id, message: saved.existed ? 'Já estava na biblioteca' : 'Salva' }); return; }
       message = r.error ?? message;
       if (/créditos/.test(message)) { stopped = true; break; }
@@ -69,7 +70,7 @@ export const importQueue = {
     extract = fn; stopped = false;
     const busy = (k: string) => jobs.some((j) => j.key === k && (j.status === 'waiting' || j.status === 'importing' || j.status === 'done'));
     const fresh = new Map<string, Job>();
-    for (const i of items) { const key = itemKey(i.title, i.artist); if (i.sources.length && !busy(key) && !fresh.has(key)) fresh.set(key, { ...i, key, status: 'waiting' }); }
+    for (const i of items) { const key = itemKey(i.title, i.artist); if ((i.sources.length || i.catalogId) && !busy(key) && !fresh.has(key)) fresh.set(key, { ...i, key, status: 'waiting' }); }
     jobs = [...jobs.filter((j) => !fresh.has(j.key)), ...fresh.values()];
     emit(); pump();
   },

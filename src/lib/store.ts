@@ -2,17 +2,21 @@ import { useSyncExternalStore } from "react";
 import Dexie, { type Table } from "dexie";
 import { toast } from "sonner";
 import { formatChordContent } from './chord-format';
+import type { SimplifyLevel } from './chords';
 
 export type Song = {
   id: string; title: string; artist: string; key: string; capo: number; bpm: number;
   content: string; favorite: boolean; playCount: number; updatedAt: number;
   sourceUrl?: string; transpose: number; scrollSpeed: number; notes?: string;
+  /** Chord simplification chosen in the reader; applies everywhere the song is shown. */
+  level?: SimplifyLevel;
+  /** Entry of the shared catalog this song came from or was shared to. */
+  catalogId?: string;
 };
-export type SetlistItem = { transpose: number; capo: number; scrollSpeed: number };
-export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; overrides?: Record<string, SetlistItem>; updatedAt: number };
+export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; updatedAt: number };
 export type Theme = "claro" | "escuro" | "palco";
-/** fit: the sheet sizes itself to the screen width (default on); off uses fontSize. */
-export type Settings = { theme: Theme; flats: boolean; fontSize: number; fit?: boolean };
+/** fit: the sheet sizes itself to the screen width (default on); off uses fontSize, optionally in two columns. */
+export type Settings = { theme: Theme; flats: boolean; fontSize: number; fit?: boolean; columns?: boolean };
 export type State = { songs: Song[]; setlists: Setlist[]; settings: Settings };
 
 const KEY = "cifrashow:v1";
@@ -54,7 +58,7 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 const persist = () => {
   const value = { owner, state, pending: [...pending] };
-  persistence = persistence.then(async () => { await cache.library.put(value); }).catch(() => { toast.error("Não foi possível guardar no aparelho. Exporte um backup na Conta."); });
+  persistence = persistence.then(async () => { await cache.library.put(value); }).catch(() => { toast.error("Não foi possível salvar as alterações. Exporte um backup na Conta."); });
 };
 function load(): State { return state; }
 function set(next: State) {

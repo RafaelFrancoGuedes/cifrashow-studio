@@ -3,7 +3,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X } from 'lucide-react';
+import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, PageTitle } from '@/components/AppShell';
 import { useAccount } from '@/components/AccountSync';
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useStore } from '@/lib/store';
+import { useShareSong } from '@/hooks/use-share-song';
 import { detectKey } from '@/lib/chords';
 import { formatChordContent } from '@/lib/chord-format';
 import { normalize } from '@/lib/music-rules';
@@ -19,6 +20,8 @@ import { publicUrl } from '@/lib/search-rules';
 import { GENRES, findGenre, siteName, type CatalogArtist } from '@/lib/catalog';
 import { importQueue, inLibrary, itemKey, saveImported, useImportJobs, type Extract, type ImportItem, type Job } from '@/lib/import-queue';
 import { searchWeb, importWeb, artistSongs, styleCatalog } from '@/lib/search.functions';
+import { searchShared } from '@/lib/shared-catalog.functions';
+import type { SharedHit } from '@/lib/shared-catalog';
 import { cn } from '@/lib/utils';
 
 const MODES = [
@@ -40,6 +43,7 @@ export const Route = createFileRoute('/buscar')({
 
 /** A song row in any result list. */
 type Row = ImportItem & { rank: number; note?: string };
+const sharedRow = (s: SharedHit, i: number): Row => ({ title: s.title, artist: s.artist, sources: [], catalogId: s.id, rank: i + 1 });
 const HOUR = 60 * 60_000;
 
 function Buscar() {
@@ -48,17 +52,28 @@ function Buscar() {
   const q = search.q.trim().slice(0, 120);
   const fonte = publicUrl.safeParse(search.fonte).success ? search.fonte : '';
   const { user } = useAccount();
-  const findSongs = useServerFn(searchWeb); const findArtist = useServerFn(artistSongs); const findStyle = useServerFn(styleCatalog); const extract: Extract = useServerFn(importWeb);
+  const findShared = useServerFn(searchShared); const findSongs = useServerFn(searchWeb); const findArtist = useServerFn(artistSongs); const findStyle = useServerFn(styleCatalog); const extract: Extract = useServerFn(importWeb);
   const [draft, setDraft] = useState(q);
   useEffect(() => { setDraft(q); }, [q, mode]);
   const go = (next: { modo?: Mode; q?: string; fonte?: string }) => void navigate({ to: '.', search: (prev) => ({ ...prev, fonte: '', ...next }) });
 
   const enabled = !!user && q.length >= 2;
-  const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && mode === 'musica', staleTime: HOUR });
+  // The shared catalog answers first; the web (and AI cleanup) is searched only when it lacks the song or on request.
+  const sharedQ = useQuery({ queryKey: ['acervo', mode, q], queryFn: () => findShared({ data: { query: q, artist: mode === 'artista' } }), enabled: !!user && (mode === 'musica' || (mode === 'artista' && enabled)), staleTime: 60_000 });
+  const sharedRows = useMemo<Row[]>(() => (sharedQ.data?.songs ?? []).map(sharedRow), [sharedQ.data]);
+  const [webFor, setWebFor] = useState('');
+  const webWanted = sharedQ.isError || (sharedQ.isSuccess && (sharedRows.length === 0 || webFor === q));
+  const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && mode === 'musica' && webWanted, staleTime: HOUR });
   const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : {}) } }), enabled: enabled && mode === 'artista', staleTime: HOUR });
   const styleQ = useQuery({ queryKey: ['busca', 'estilo', q], queryFn: () => findStyle({ data: { style: q } }), enabled: enabled && mode === 'estilo', staleTime: HOUR });
+  const artistRows = useMemo<Row[]>(() => {
+    const shared = new Map(sharedRows.map((r) => [itemKey(r.title, r.artist), r]));
+    const web = (artistQ.data?.songs ?? []).map((r) => { const hit = shared.get(itemKey(r.title, r.artist)); if (hit) shared.delete(itemKey(r.title, r.artist)); return hit?.catalogId ? { ...r, catalogId: hit.catalogId } : r; });
+    return [...web, ...shared.values()];
+  }, [artistQ.data, sharedRows]);
   const active = mode === 'musica' ? songsQ : mode === 'artista' ? artistQ : mode === 'estilo' ? styleQ : null;
-  const problem = active?.isError ? 'Entre na sua conta e confira a conexão para buscar.' : active?.data?.error ?? '';
+  const searching = !!active?.isFetching || (mode === 'musica' && !!q && sharedQ.isFetching);
+  const problem = mode === 'artista' && artistRows.length ? '' : active?.isError ? 'Entre na sua conta e confira a conexão para buscar.' : active?.data?.error ?? '';
 
   const webRows = useMemo<Row[]>(() => (songsQ.data?.songs ?? []).map((s, i) => ({ title: s.title, artist: s.artist, sources: s.versions.map((v) => v.url), rank: i + 1 })), [songsQ.data]);
   const modeInfo = MODES.find((m) => m.id === mode) ?? MODES[0];
@@ -70,22 +85,27 @@ function Buscar() {
 
     {(mode === 'musica' || mode === 'artista' || mode === 'estilo') && <form onSubmit={(e) => { e.preventDefault(); if (draft.trim().length >= 2) go({ q: draft.trim() }); }} className="flex gap-2">
       <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" /><Input aria-label={modeInfo.placeholder} placeholder={modeInfo.placeholder} value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} className="h-12 pl-10 text-base" />{draft && <button type="button" aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground" onClick={() => { setDraft(''); if (mode === 'estilo') go({ q: '' }); }}><X className="size-4" /></button>}</div>
-      <Button type="submit" className="h-12 shrink-0" disabled={!user || draft.trim().length < 2}>{active?.isFetching ? <LoaderCircle className="animate-spin" /> : <Search />}<span className="hidden sm:inline">Buscar</span></Button>
+      <Button type="submit" className="h-12 shrink-0" disabled={!user || draft.trim().length < 2}>{searching ? <LoaderCircle className="animate-spin" /> : <Search />}<span className="hidden sm:inline">Buscar</span></Button>
     </form>}
 
     {mode === 'estilo' && <div className="mt-4 flex flex-wrap gap-2">{GENRES.map((g) => <Button key={g.id} size="sm" variant={normalize(q) === normalize(g.label) || q === g.id ? 'default' : 'outline'} className="rounded-full" disabled={!user} onClick={() => go({ q: g.label })}>{g.label}</Button>)}</div>}
 
-    {active?.isFetching && !active.data && <Searching mode={mode} />}
+    {searching && !active?.data && <Searching mode={mode} />}
     {problem && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{problem}</p>}
 
+    {mode === 'musica' && !q && sharedRows.length > 0 && <div className="mt-6"><SongList rows={sharedRows} showArtist extract={extract} order="rank" label="Adicionadas recentemente ao acervo CifraShow" /></div>}
+    {mode === 'musica' && q && sharedRows.length > 0 && <div className="mt-6">
+      <SongList key={`acervo-${q}`} rows={sharedRows} showArtist extract={extract} order="rank" label={`${sharedRows.length} cifra${sharedRows.length === 1 ? '' : 's'} pronta${sharedRows.length === 1 ? '' : 's'} no acervo CifraShow`} />
+      {webFor !== q && <Button variant="outline" className="mt-3 w-full" disabled={!user} onClick={() => setWebFor(q)}><Globe />Buscar mais versões na internet</Button>}
+    </div>}
     {mode === 'musica' && q && songsQ.data && <div className="mt-6">
       {(songsQ.data.artists.length > 0 || genreGuess) && <div className="mb-5 flex flex-wrap gap-2">{songsQ.data.artists.map((a) => <ShortcutCard key={a.url} icon={<Mic2 className="size-5" />} label="Todas as músicas de" title={a.name} onClick={() => go({ modo: 'artista', q: a.name, fonte: a.url })} />)}{genreGuess && <ShortcutCard icon={<Disc3 className="size-5" />} label="Estilo" title={genreGuess.label} onClick={() => go({ modo: 'estilo', q: genreGuess.label })} />}</div>}
-      {webRows.length > 0 ? <SongList rows={webRows} showArtist extract={extract} order="rank" label="Versões encontradas na web, a melhor primeiro" /> : !problem && <Empty>Nenhuma cifra encontrada. <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => go({ modo: 'artista' })}>Buscar “{q}” como artista</button></Empty>}
+      {webRows.length > 0 ? <SongList rows={webRows} showArtist extract={extract} order="rank" label="Encontradas na internet · a melhor versão primeiro" /> : !problem && !sharedRows.length && <Empty>Nenhuma cifra encontrada. <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => go({ modo: 'artista' })}>Buscar “{q}” como artista</button></Empty>}
     </div>}
 
-    {mode === 'artista' && q && artistQ.data && artistQ.data.songs.length > 0 && <div className="mt-6">
-      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistQ.data.artist}</h2></div>
-      <SongList key={artistQ.data.artist} rows={artistQ.data.songs} extract={extract} order="rank" label={`${artistQ.data.songs.length} músicas · mais tocadas primeiro`} />
+    {mode === 'artista' && q && artistRows.length > 0 && <div className="mt-6">
+      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistQ.data?.artist ?? sharedRows[0]?.artist ?? q}</h2></div>
+      <SongList key={artistQ.data?.artist ?? q} rows={artistRows} extract={extract} order="rank" label={`${artistRows.length} músicas · mais tocadas primeiro`} />
     </div>}
 
     {mode === 'estilo' && q && styleQ.data && <div className="mt-6 space-y-8">
@@ -96,12 +116,11 @@ function Buscar() {
 
     {mode === 'link' && <LinkImport extract={extract} disabled={!user} />}
     {mode === 'texto' && <TextImport />}
-    <p className="mt-8 text-xs text-muted-foreground">Cifras para uso pessoal. Direitos reservados aos autores. Buscamos no Cifra Club, Cifras.com.br e em toda a web; alguns sites podem bloquear a importação.</p>
   </AppShell>;
 }
 
 function Searching({ mode }: { mode: Mode }) {
-  const text = mode === 'artista' ? 'Reunindo todas as músicas do artista nos sites de cifras…' : mode === 'estilo' ? 'Buscando artistas e músicas em alta…' : 'Procurando no Cifra Club, Cifras.com.br e em toda a web…';
+  const text = mode === 'artista' ? 'Reunindo todas as músicas do artista nos sites de cifras…' : mode === 'estilo' ? 'Buscando artistas e músicas em alta…' : 'Procurando no acervo CifraShow e nos sites de cifras…';
   return <div className="mt-6" role="status"><p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{text}</p>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-14 w-full" />)}</div>;
 }
 const Empty = ({ children }: { children: ReactNode }) => <p className="py-10 text-muted-foreground">{children}</p>;
@@ -130,7 +149,7 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
     const todo = items.filter((r) => !r.saved);
     if (!todo.length) { toast.info('Essas músicas já estão na biblioteca.'); return; }
     if (todo.length > 25 && !confirm(`Baixar ${todo.length} cifras? Leva alguns minutos; você pode continuar usando o app enquanto isso.`)) return;
-    importQueue.add(todo.map(({ title, artist, sources }) => ({ title, artist, sources })), extract);
+    importQueue.add(todo.map(({ title, artist, sources, catalogId }) => ({ title, artist, sources, ...(catalogId ? { catalogId } : {}) })), extract);
     setSelected(new Set());
     toast.success(todo.length === 1 ? 'Baixando cifra…' : `${todo.length} cifras na fila de download.`);
   };
@@ -149,7 +168,7 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
       return <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
         <input type="checkbox" aria-label={`Selecionar ${r.title}`} className="size-5 accent-primary disabled:opacity-30" disabled={!!r.saved} checked={selected.has(r.key)} onChange={(e) => toggle(r.key, e.target.checked)} />
         <div className="min-w-0"><p className="truncate font-semibold"><span className="mr-2 font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{r.title}</p>
-          <p className="truncate text-xs text-muted-foreground">{[showArtist && r.artist, ...[...new Set(r.sources.map(siteName))]].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
+          <p className="truncate text-xs text-muted-foreground">{r.catalogId && <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-primary"><Sparkles className="size-3" />Pronta</span>}{[showArtist && r.artist, ...(r.catalogId ? [] : [...new Set(r.sources.map(siteName))])].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
         <RowAction job={job} songId={songId} onDownload={() => download([r])} source={r.sources[0]} title={r.title} />
       </li>;
     })}</ul>
@@ -177,6 +196,6 @@ function LinkImport({ extract, disabled }: { extract: Extract; disabled: boolean
     {error && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{error}</p>}</>;
 }
 function TextImport() {
-  const nav = useNavigate(); const [title, setTitle] = useState(''); const [artist, setArtist] = useState(''); const [text, setText] = useState('');
-  return <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input placeholder="Título" aria-label="Título" value={title} onChange={(e) => setTitle(e.target.value)} /><Input placeholder="Artista" aria-label="Artista" value={artist} onChange={(e) => setArtist(e.target.value)} /></div><Textarea className="min-h-72 font-mono text-sm" aria-label="Texto da cifra" placeholder="Cole a cifra…" value={text} onChange={(e) => setText(e.target.value)} /><Button disabled={!text.trim()} onClick={() => { const content = formatChordContent(text); const saved = saveImported({ title: title || 'Sem título', artist, content, key: detectKey(content) }); toast[saved.existed ? 'info' : 'success'](saved.existed ? 'Esta música já está na biblioteca. Suas edições foram preservadas.' : 'Cifra salva'); void nav({ to: '/cifra/$id', params: { id: saved.id } }); }}>Importar cifra</Button></div>;
+  const nav = useNavigate(); const share = useShareSong(); const [title, setTitle] = useState(''); const [artist, setArtist] = useState(''); const [text, setText] = useState('');
+  return <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><Input placeholder="Título" aria-label="Título" value={title} onChange={(e) => setTitle(e.target.value)} /><Input placeholder="Artista" aria-label="Artista" value={artist} onChange={(e) => setArtist(e.target.value)} /></div><Textarea className="min-h-72 font-mono text-sm" aria-label="Texto da cifra" placeholder="Cole a cifra…" value={text} onChange={(e) => setText(e.target.value)} /><Button disabled={!text.trim()} onClick={() => { const content = formatChordContent(text); const saved = saveImported({ title: title || 'Sem título', artist, content, key: detectKey(content) }); if (!saved.existed) share(saved.id); toast[saved.existed ? 'info' : 'success'](saved.existed ? 'Esta música já está na biblioteca. Suas edições foram preservadas.' : 'Cifra salva'); void nav({ to: '/cifra/$id', params: { id: saved.id } }); }}>Importar cifra</Button></div>;
 }

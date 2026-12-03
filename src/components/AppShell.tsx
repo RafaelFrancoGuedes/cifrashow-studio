@@ -4,7 +4,6 @@ import { Library, Search, ListMusic, Guitar, UserRound, LoaderCircle, Check, X }
 import { Button } from "@/components/ui/button";
 import { importQueue, queueProgress, useImportJobs } from "@/lib/import-queue";
 import { useStore } from "@/lib/store";
-import { useAccount } from "@/components/AccountSync";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -26,7 +25,6 @@ export function ThemeSync() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { status } = useAccount();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
   return (
@@ -41,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </aside>
-      <main className="mx-auto max-w-4xl px-4 pt-5 pb-28 md:px-8 md:pb-10"><p className="mb-4 text-xs text-muted-foreground" role="status">{status}</p>{children}</main>
+      <main className="mx-auto max-w-4xl px-4 pt-5 pb-28 md:px-8 md:pb-10">{children}</main>
       <ImportProgress />
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {TABS.map((t) => (

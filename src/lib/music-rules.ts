@@ -1,6 +1,9 @@
-import type { Setlist, SetlistItem, Song } from './store';
-export function settingsForSong(list: Setlist, song: Song): SetlistItem {
-  return list.overrides?.[song.id] ?? { transpose: song.transpose, capo: song.capo, scrollSpeed: song.scrollSpeed };
+import type { Song } from './store';
+import { mapChords, simplifyChord, transposeChord } from './chords';
+/** The sheet as the song's saved settings show it (key, capo, simplification), the same in the reader, setlists and show. */
+export function sheetFor(song: Pick<Song, 'content' | 'transpose' | 'capo' | 'level'>, flats: boolean): string {
+  const shift = song.transpose - song.capo; const level = song.level ?? 'original';
+  return mapChords(song.content, (c) => simplifyChord(transposeChord(c, shift, flats), level));
 }
 export function moveSong(ids: string[], from: number, to: number): string[] {
   if (from < 0 || to < 0 || from >= ids.length || to >= ids.length) return ids;

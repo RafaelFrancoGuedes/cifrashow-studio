@@ -9,6 +9,7 @@ import { ChordSheet } from "@/components/cifra/ChordSheet";
 import { actions, newSong, useStore, type Song } from "@/lib/store";
 import { detectKey } from "@/lib/chords";
 import { formatChordContent } from '@/lib/chord-format';
+import { useShareSong } from "@/hooks/use-share-song";
 
 export const Route = createFileRoute("/editar/$id")({
   head: () => ({ meta: [
@@ -32,6 +33,7 @@ function Editor() {
 
 function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) {
   const nav = useNavigate();
+  const share = useShareSong();
   const [meta, setMeta] = useState({ title: initial.title, artist: initial.artist, key: initial.key, bpm: initial.bpm });
   const [text, setText] = useState(initial.content);
   const hist = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] });
@@ -50,6 +52,8 @@ function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) 
   const save = () => {
     const key = meta.key || detectKey(text);
     actions.saveSong({ ...initial, ...meta, key, content: text });
+    // Songs that came from (or went to) the shared catalog send their edits back to it.
+    if (initial.catalogId || initial.sourceUrl) share(initial.id);
     toast.success("Cifra salva");
     nav({ to: "/cifra/$id", params: { id: initial.id } });
   };

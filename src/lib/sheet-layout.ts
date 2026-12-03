@@ -4,17 +4,16 @@ import type { Block } from './chords';
 export const CHAR_EM = 0.6;
 
 /** Widest line (in characters, chords included) and total height (in em) of a parsed sheet. */
-export function measureSheet(blocks: Block[], chordsOnly = false): { chars: number; heightEm: number } {
+export function measureSheet(blocks: Block[]): { chars: number; heightEm: number } {
   let chars = 0; let heightEm = 0;
   for (const b of blocks) {
     if (b.type === 'empty') { heightEm += 0.9; continue; }
     if (b.type === 'section') { heightEm += 2.6; continue; }
     const hasChord = b.segments.some((s) => s.chord);
-    if (chordsOnly && !hasChord) continue;
-    const width = b.segments.reduce((n, s) => n + (chordsOnly ? (s.chord?.length ?? 0) + 1 : Math.max(s.text.length, s.chord ? s.chord.length + 1 : 0)), 0);
+    const width = b.segments.reduce((n, s) => n + Math.max(s.text.length, s.chord ? s.chord.length + 1 : 0), 0);
     chars = Math.max(chars, width);
     const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
-    heightEm += (hasChord && !chordsOnly && !instrumental ? 1.6 : 0) + 1.625 + 0.25;
+    heightEm += (hasChord && !instrumental ? 1.6 : 0) + 1.625 + 0.25;
   }
   return { chars: Math.max(chars, 1), heightEm };
 }

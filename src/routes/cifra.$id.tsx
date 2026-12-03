@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
 import { actions, useStore } from "@/lib/store";
-import { mapChords, simplifyChord, transposeChord, type SimplifyLevel } from "@/lib/chords";
+import { transposeChord } from "@/lib/chords";
+import { sheetFor } from "@/lib/music-rules";
 import { useAutoScroll, useWakeLock } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 
@@ -24,23 +25,16 @@ export const Route = createFileRoute("/cifra/$id")({
 function CifraPage() {
   const { id } = Route.useParams();
   const song = useStore((s) => s.songs.find((x) => x.id === id));
-  const { flats, fontSize, fit: fitSetting } = useStore((s) => s.settings);
+  const { flats, fontSize, fit: fitSetting, columns: cols = false } = useStore((s) => s.settings);
   const fit = fitSetting !== false; const fitted = useRef(fontSize);
   const resize = (d: number) => actions.settings({ fit: false, fontSize: Math.max(12, Math.min(40, Math.round((fit ? fitted.current : fontSize) + d))) });
   const nav = useNavigate();
   const [playing, setPlaying] = useState(false);
-  const [level, setLevel] = useState<SimplifyLevel>("original");
-  const [cols, setCols] = useState(false);
-  const [chordsOnly, setChordsOnly] = useState(false);
   const [bars, setBars] = useState(true);
   useWakeLock(true);
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
 
-  const content = useMemo(() => {
-    if (!song) return "";
-    const shift = song.transpose - song.capo;
-    return mapChords(song.content, (c) => simplifyChord(transposeChord(c, shift, flats), level));
-  }, [song, flats, level]);
+  const content = useMemo(() => (song ? sheetFor(song, flats) : ""), [song, flats]);
 
   if (!song) return (
     <div className="grid min-h-screen place-items-center p-6 text-center">
@@ -87,18 +81,16 @@ function CifraPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(["original", "simplificada", "iniciante"] as const).map((l) => (
-              <button key={l} onClick={() => setLevel(l)} className={cn("h-9 rounded-full px-3 font-semibold capitalize", level === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>{l}</button>
+              <button key={l} aria-pressed={(song.level ?? "original") === l} onClick={() => p({ level: l })} className={cn("h-9 rounded-full px-3 font-semibold capitalize", (song.level ?? "original") === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>{l}</button>
             ))}
-            <button onClick={() => setChordsOnly(!chordsOnly)} className={cn("h-9 rounded-full px-3 font-semibold", chordsOnly ? "bg-primary text-primary-foreground" : "bg-secondary")}>Só acordes</button>
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
-            {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => setCols(!cols)}><Columns2 /> Colunas</Button>}
+            {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
         </div>
       )}
 
       <article className="w-full px-3 py-4 sm:px-6 lg:px-10" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
-        <ChordSheet content={content} fontSize={fontSize} columns={cols} chordsOnly={chordsOnly} {...(fit ? { fit: { min: 13, max: 32, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} />
-        {song.sourceUrl && <p className="mt-8 text-xs text-muted-foreground">Fonte: {song.sourceUrl} · Uso pessoal.</p>}
+        <ChordSheet content={content} fontSize={fontSize} columns={cols} {...(fit ? { fit: { min: 13, max: 32, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} />
         <div className="mt-10">
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (confirm("Excluir esta cifra?")) { actions.deleteSong(song.id); nav({ to: "/" }); } }}><Trash2 /> Excluir cifra</Button>
         </div>
@@ -106,7 +98,7 @@ function CifraPage() {
 
       <div className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border bg-card/95 p-2 pr-4 shadow-[var(--shadow-soft)] backdrop-blur">
         <Button size="icon" className="size-12 rounded-xl" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}>{playing ? <Pause /> : <Play />}</Button>
-        <Slider min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => p({ scrollSpeed: v ?? 1 })} className="flex-1" />
+        <Slider aria-label="Velocidade da rolagem" min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => p({ scrollSpeed: v ?? 1 })} className="flex-1" />
         <span className="w-10 text-right font-mono text-sm">{song.scrollSpeed.toFixed(1)}x</span>
       </div>
 

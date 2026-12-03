@@ -11,8 +11,8 @@ import { fitLayout, measureSheet } from '@/lib/sheet-layout';
 /** Fit the sheet to the screen: font between min and max px, `reserve` px of the viewport height kept for bars. */
 export type SheetFit = { min: number; max: number; reserve: number };
 
-export function ChordSheet({ content, fontSize, columns, onChord, chordsOnly, fit, onLayout }: {
-  content: string; fontSize: number; columns?: boolean; chordsOnly?: boolean; onChord?: (c: string) => void;
+export function ChordSheet({ content, fontSize, columns, onChord, fit, onLayout }: {
+  content: string; fontSize: number; columns?: boolean; onChord?: (c: string) => void;
   fit?: SheetFit; onLayout?: (layout: { fontSize: number; columns: number }) => void;
 }) {
   const blocks = useMemo(() => parseContent(formatChordContent(content)), [content]);
@@ -28,7 +28,7 @@ export function ChordSheet({ content, fontSize, columns, onChord, chordsOnly, fi
     const observer = new ResizeObserver(update); observer.observe(el); window.addEventListener('resize', update);
     return () => { observer.disconnect(); window.removeEventListener('resize', update); };
   }, [fitOn, reserve]);
-  const metrics = useMemo(() => measureSheet(blocks, chordsOnly), [blocks, chordsOnly]);
+  const metrics = useMemo(() => measureSheet(blocks), [blocks]);
   const layout = fit && box && box.w > 0 ? fitLayout({ width: box.w, height: box.h, chars: metrics.chars, heightEm: metrics.heightEm, min: fit.min, max: fit.max, maxColumns: box.w >= 700 ? 3 : 1 }) : null;
   const size = layout?.fontSize ?? fontSize;
   const layoutSize = layout?.fontSize; const layoutColumns = layout?.columns;
@@ -46,7 +46,6 @@ export function ChordSheet({ content, fontSize, columns, onChord, chordsOnly, fi
           <h2 key={i} className="mt-6 mb-2 flex items-center gap-3 break-after-avoid font-sans text-sm font-extrabold text-section"><span>{b.name}</span><span className="h-px flex-1 bg-border" /></h2>
         );
         const hasChord = b.segments.some((s) => s.chord);
-        if (chordsOnly && !hasChord) return null;
         // Instrumental lines (intro, solos) show only their chords, without an empty lyric row below.
         const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
         return (
@@ -64,8 +63,8 @@ export function ChordSheet({ content, fontSize, columns, onChord, chordsOnly, fi
                     </Popover>}
                   </span>
                 )}
-                {!chordsOnly && !instrumental && <span className="break-words">{s.text || (s.chord ? " " : "")}{s.chord && s.text.length < s.chord.length ? " ".repeat(s.chord.length - s.text.length + 1) : ""}</span>}
-                {(chordsOnly || instrumental) && <span className="w-[0.6em]" />}
+                {!instrumental && <span className="break-words">{s.text || (s.chord ? " " : "")}{s.chord && s.text.length < s.chord.length ? " ".repeat(s.chord.length - s.text.length + 1) : ""}</span>}
+                {instrumental && <span className="w-[0.6em]" />}
               </span>
             ))}
           </div>

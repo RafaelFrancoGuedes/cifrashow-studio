@@ -14,23 +14,79 @@ export type Database = {
   }
   public: {
     Tables: {
+      catalog_songs: {
+        Row: {
+          artist: string
+          artist_key: string
+          bpm: number
+          capo: number
+          content: string
+          contributed_by: string
+          created_at: string
+          downloads: number
+          id: string
+          key: string
+          search_key: string
+          source_url: string | null
+          title: string
+          title_key: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          artist?: string
+          artist_key?: string
+          bpm?: number
+          capo?: number
+          content: string
+          contributed_by: string
+          created_at?: string
+          downloads?: number
+          id?: string
+          key?: string
+          search_key?: string
+          source_url?: string | null
+          title: string
+          title_key: string
+          updated_at?: string
+        }
+        Update: {
+          artist?: string
+          artist_key?: string
+          bpm?: number
+          capo?: number
+          content?: string
+          contributed_by?: string
+          created_at?: string
+          downloads?: number
+          id?: string
+          key?: string
+          search_key?: string
+          source_url?: string | null
+          title?: string
+          title_key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       setlists: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           deleted: boolean
           id: string
           updated_at: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           deleted?: boolean
           id: string
           updated_at: number
           user_id: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           deleted?: boolean
           id?: string
           updated_at?: number
@@ -40,21 +96,22 @@ export type Database = {
       }
       songs: {
         Row: {
-          data: Json
+          data: NonNullable<Json>
           deleted: boolean
           id: string
           updated_at: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          data?: Json
+          data?: NonNullable<Json>
           deleted?: boolean
           id: string
           updated_at: number
           user_id: string
         }
         Update: {
-          data?: Json
+          data?: NonNullable<Json>
           deleted?: boolean
           id?: string
           updated_at?: number
