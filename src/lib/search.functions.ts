@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { z } from 'zod';
 import { generateChatCompletion } from '@lovable.dev/ai-gateway';
 import { completeness, normalizeExtraction, publicUrl, quickExtract, versionScore, type ArtistHit, type SongHit } from './search-rules';
-import { artistKey, artistSlugFromUrl, artistSongsFromMarkdown, findGenre, GENRES, isChordSite, isSongUrl, matchesQuery, mergeSongs, pageHeading, siteName, slugify, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown, type CatalogArtist, type CatalogSong } from './catalog';
+import { artistKey, artistSlugFromUrl, artistSongsFromMarkdown, findGenre, GENRES, isChordSite, isSongUrl, matchesQuery, mergeSongs, pageHeading, sameArtist, siteName, slugify, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown, type CatalogArtist, type CatalogSong } from './catalog';
 import { normalize } from './music-rules';
 import { detectKey } from './chords';
 import { findShared, shareToCatalog } from './shared-catalog.server';
@@ -59,30 +59,42 @@ export const searchWeb = createServerFn({ method: 'POST' }).middleware([requireS
   return { songs: [...songs.values()].sort((a, b) => b.score - a.score).slice(0, 30), artists: [...artists.values()].slice(0, 6), error: null };
 });
 
-async function artistFromCifras(slug: string, query: string) {
+async function artistFromCifras(slug: string, query: string, strict: boolean) {
   let page = await scrape(`https://www.cifras.com.br/${slug}`);
   let url = `https://www.cifras.com.br/${slug}`;
   if (!artistSongsFromMarkdown(page.markdown, url, '').length) {
-    const found = (await webSearch(`site:cifras.com.br ${query}`, 5)).map((r) => artistSlugFromUrl(r.url)).find((s): s is string => !!s && s !== slug);
+    const found = (await webSearch(`site:cifras.com.br ${query}`, 5)).map((r) => artistSlugFromUrl(r.url)).find((s): s is string => !!s && s !== slug && (!strict || sameArtist(query, s.replace(/-/g, ' '))));
     if (!found) return { name: '', songs: [] as CatalogSong[] };
     url = `https://www.cifras.com.br/${found}`; page = await scrape(url);
   }
   const name = pageHeading(page.markdown);
   return { name, songs: artistSongsFromMarkdown(page.markdown, url, name) };
 }
+/** Cifra Club writes duos both ways ("jorge-mateus", "bruno-e-marrone"), so both spellings are read and joined. */
 async function artistFromClub(slug: string) {
-  const url = `https://www.cifraclub.com.br/${slug}/`; const page = await scrape(url);
-  const name = pageHeading(page.markdown);
-  return { name, songs: artistSongsFromMarkdown(page.markdown, url, name) };
+  const slugs = [...new Set([slug, slug.replace(/-e-/g, '-')])];
+  const pages = await Promise.allSettled(slugs.map(async (s) => { const url = `https://www.cifraclub.com.br/${s}/`; const page = await scrape(url); const name = pageHeading(page.markdown); return { name, songs: artistSongsFromMarkdown(page.markdown, url, name) }; }));
+  const read = pages.flatMap((p) => p.status === 'fulfilled' ? [p.value] : []);
+  const failed = pages.find((p) => p.status === 'rejected');
+  if (!read.length && failed?.status === 'rejected') throw failed.reason;
+  return { name: read.find((p) => p.name)?.name ?? '', songs: mergeSongs(read.map((p) => p.songs)) };
 }
-/** Every song of an artist, merged from the chord sites (most played first, then alphabetical). */
-export const artistSongs = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({ query: z.string().trim().min(2).max(120), url: publicUrl.optional() })).handler(async ({ data }): Promise<{ artist: string; songs: CatalogSong[]; error: string | null }> => {
+/**
+ * Every song of an artist, merged from the chord sites (most played first, then alphabetical).
+ * strict: the text may be a song title, so only a page whose artist name is the typed text counts.
+ */
+export const artistSongs = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({ query: z.string().trim().min(2).max(120), url: publicUrl.optional(), strict: z.boolean().optional() })).handler(async ({ data }): Promise<{ artist: string; songs: CatalogSong[]; error: string | null }> => {
+  const strict = !!data.strict && !data.url; const none = { name: '', songs: [] as CatalogSong[] };
+  const pick = (r: PromiseSettledResult<{ name: string; songs: CatalogSong[] }>) => r.status === 'fulfilled' && (!strict || sameArtist(data.query, r.value.name)) ? r.value : none;
   const fromUrl = data.url ? artistSlugFromUrl(data.url) : null; const host = data.url ? new URL(data.url).hostname : '';
   const base = slugify(data.query);
-  const [cifras, club] = await Promise.allSettled([artistFromCifras(host === 'www.cifras.com.br' && fromUrl ? fromUrl : base, data.query), artistFromClub(host === 'www.cifraclub.com.br' && fromUrl ? fromUrl : base)]);
-  const a = cifras.status === 'fulfilled' ? cifras.value : { name: '', songs: [] }; const b = club.status === 'fulfilled' ? club.value : { name: '', songs: [] };
+  const [cifras, club] = await Promise.allSettled([artistFromCifras(host === 'www.cifras.com.br' && fromUrl ? fromUrl : base, data.query, strict), artistFromClub(host === 'www.cifraclub.com.br' && fromUrl ? fromUrl : base)]);
+  const a = pick(cifras);
+  // Cifra Club pages often come without a heading: they only add sources to an artist the other site confirmed.
+  const b = strict && club.status === 'fulfilled' && !club.value.name ? (a.songs.length ? club.value : none) : pick(club);
   const artist = a.name || b.name || data.query;
   const songs = mergeSongs([a.songs.map((s) => ({ ...s, artist })), b.songs.map((s) => ({ ...s, artist }))]).slice(0, 600);
+  if (!songs.length && strict) return { artist: '', songs, error: null };
   if (!songs.length) { const err = [cifras, club].find((r) => r.status === 'rejected'); return { artist, songs, error: err && err.status === 'rejected' ? failure(err.reason, 'Não foi possível abrir o artista agora.') : 'Artista não encontrado nos sites de cifras. Confira o nome ou busque pela música.' }; }
   return { artist, songs, error: null };
 });

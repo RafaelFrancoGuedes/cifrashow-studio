@@ -35,3 +35,4 @@ use the editor.
 - Run web search and extraction only in authenticated server functions; treat scraped pages as untrusted data and reject extracted content without valid chords.
 - Keep stage controls in a dedicated show route and shared browser hooks so the ordinary reader and live performance use the same scrolling behavior.
 - Use the pure shared chord formatter for saving, extraction and rendering, and keep chord inspection in ChordSheet with bundled diagrams so cached songs and all readers behave consistently without network requests.
+- Songs and artists share one search field: the typed text is checked as an artist name with the strict `sameArtist` rule in parallel with the song search, so a song title never opens an unrelated artist.

@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Heart, Plus, Search, Music2 } from "lucide-react";
+import { Heart, Search, Music2 } from "lucide-react";
 import { AppShell, PageTitle } from "@/components/AppShell";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore, type Song } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -39,7 +38,7 @@ function Biblioteca() {
 
   return (
     <AppShell>
-      <PageTitle action={<Button asChild><Link to="/editar/$id" params={{ id: "nova" }}><Plus /> Nova</Link></Button>}>
+      <PageTitle>
         Cifra<span className="text-primary">Show</span>
       </PageTitle>
       <div className="relative mb-4">

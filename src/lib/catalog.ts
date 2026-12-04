@@ -117,6 +117,13 @@ export function styleArtistsFromMarkdown(markdown: string): CatalogArtist[] {
 
 export const artistKey = (name: string) => normalize(name).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ');
 
+/** Is the typed text this artist's name? Connectives and punctuation don't count ("jorge mateus" = "Jorge & Mateus"). */
+export function sameArtist(query: string, name: string) {
+  const key = (s: string) => artistKey(s).split(/[^a-z0-9]+/).filter((w) => w && w !== 'e').join('');
+  const q = key(query);
+  return q.length >= 2 && q === key(name);
+}
+
 /** Joins lists from several sites: the same song becomes one entry with every source, best site first. */
 export function mergeSongs(lists: CatalogSong[][]): CatalogSong[] {
   const byKey = new Map<string, CatalogSong>();

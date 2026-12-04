@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artistSongsFromMarkdown, isChordSite, isSongUrl, matchesQuery, mergeSongs, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown } from './catalog';
+import { artistSongsFromMarkdown, isChordSite, isSongUrl, matchesQuery, mergeSongs, sameArtist, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown } from './catalog';
 import { quickExtract } from './search-rules';
 
 describe('busca por artista e estilo', () => {
@@ -60,5 +60,18 @@ describe('resultados da busca por música', () => {
   it('ignora vídeos e sites só de letra', () => {
     expect(isChordSite('https://www.youtube.com/watch?v=1')).toBe(false);
     expect(isChordSite('https://www.cifraclub.com.br/a/b/')).toBe(true);
+  });
+});
+
+describe('busca única de música e artista', () => {
+  it('reconhece o nome do artista mesmo sem "e", "&" ou acentos', () => {
+    expect(sameArtist('jorge mateus', 'Jorge & Mateus')).toBe(true);
+    expect(sameArtist('chitaozinho e xororo', 'Chitãozinho & Xororó')).toBe(true);
+    expect(sameArtist('Legião Urbana', 'legiao-urbana'.replace(/-/g, ' '))).toBe(true);
+  });
+  it('não trata o nome de uma música como artista', () => {
+    expect(sameArtist('Evidências', 'Chitãozinho & Xororó')).toBe(false);
+    expect(sameArtist('jorge', 'Jorge & Mateus')).toBe(false);
+    expect(sameArtist('e', 'E')).toBe(false);
   });
 });

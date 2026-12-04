@@ -1,10 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Heart, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "sonner";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
-import { actions, useStore } from "@/lib/store";
+import { actions, uid, useStore } from "@/lib/store";
 import { transposeChord } from "@/lib/chords";
 import { sheetFor } from "@/lib/music-rules";
 import { useAutoScroll, useWakeLock } from "@/lib/performance";
@@ -53,9 +56,10 @@ function CifraPage() {
           <div className="truncate font-display text-lg font-bold leading-tight">{song.title}</div>
           <div className="truncate text-xs text-muted-foreground">{song.artist}</div>
         </div>
-        <span className="rounded-md bg-secondary px-2 py-1 font-mono text-sm font-bold text-chord">Tom: {keyNow}</span>
-        <Button size="icon" variant="ghost" onClick={() => p({ favorite: !song.favorite })} aria-label="Favoritar"><Heart className={cn(song.favorite && "fill-primary text-primary")} /></Button>
-        <Button size="icon" variant="ghost" asChild><Link to="/editar/$id" params={{ id: song.id }} aria-label="Editar"><Pencil /></Link></Button>
+        <span className="shrink-0 rounded-md bg-secondary px-2 py-1 font-mono text-sm font-bold text-chord"><span className="hidden sm:inline">Tom: </span>{keyNow}</span>
+        <SetlistPicker songId={song.id} />
+        <Button size="icon" variant="ghost" className="shrink-0" onClick={() => p({ favorite: !song.favorite })} aria-label="Favoritar"><Heart className={cn(song.favorite && "fill-primary text-primary")} /></Button>
+        <Button size="icon" variant="ghost" className="shrink-0" asChild><Link to="/editar/$id" params={{ id: song.id }} aria-label="Editar"><Pencil /></Link></Button>
       </header>
 
       {bars && (
@@ -106,3 +110,47 @@ function CifraPage() {
   );
 }
 
+/** Header button: put this song in one of the setlists, take it out, or start a new setlist with it. */
+function SetlistPicker({ songId }: { songId: string }) {
+  const lists = useStore((s) => s.setlists);
+  const [open, setOpen] = useState(false); const [name, setName] = useState("");
+  const sorted = useMemo(() => [...lists].sort((a, b) => b.updatedAt - a.updatedAt), [lists]);
+  const toggle = (id: string) => {
+    const list = lists.find((l) => l.id === id); if (!list) return;
+    const has = list.songIds.includes(songId);
+    actions.saveSetlist({ ...list, songIds: has ? list.songIds.filter((x) => x !== songId) : [...list.songIds, songId] });
+    toast.success(has ? `Retirada de ${list.name}` : `Adicionada a ${list.name}`);
+  };
+  const create = () => {
+    const title = name.trim() || "Novo repertório";
+    actions.saveSetlist({ id: uid(), name: title, songIds: [songId], updatedAt: Date.now() });
+    setName(""); setOpen(false); toast.success(`Setlist ${title} criada com esta música`);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm" variant="secondary" className="shrink-0 px-2.5"><ListPlus /> Setlist</Button></DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Enviar para setlist</DialogTitle><DialogDescription>Toque na setlist para colocar ou retirar esta música.</DialogDescription></DialogHeader>
+        {sorted.length > 0 && (
+          <ul className="divide-y rounded-xl border">
+            {sorted.map((l) => {
+              const has = l.songIds.includes(songId);
+              return (
+                <li key={l.id}>
+                  <button type="button" aria-pressed={has} onClick={() => toggle(l.id)} className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-left hover:bg-muted/60">
+                    <span className="min-w-0"><span className="block truncate font-semibold">{l.name}</span><span className="block text-xs text-muted-foreground">{l.songIds.length} música{l.songIds.length === 1 ? "" : "s"}</span></span>
+                    <span className={cn("grid size-7 place-items-center rounded-full border", has && "border-primary bg-primary text-primary-foreground")}>{has && <Check className="size-4" />}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); create(); }}>
+          <Input aria-label="Nome da nova setlist" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nova setlist…" maxLength={80} className="h-11" />
+          <Button className="h-11 shrink-0"><Plus /> Criar</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

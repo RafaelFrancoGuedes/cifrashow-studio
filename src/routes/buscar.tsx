@@ -17,7 +17,7 @@ import { detectKey } from '@/lib/chords';
 import { formatChordContent } from '@/lib/chord-format';
 import { normalize } from '@/lib/music-rules';
 import { publicUrl } from '@/lib/search-rules';
-import { GENRES, findGenre, siteName, type CatalogArtist } from '@/lib/catalog';
+import { GENRES, findGenre, sameArtist, siteName, type CatalogArtist } from '@/lib/catalog';
 import { importQueue, inLibrary, itemKey, saveImported, useImportJobs, type Extract, type ImportItem, type Job } from '@/lib/import-queue';
 import { searchWeb, importWeb, artistSongs, styleCatalog } from '@/lib/search.functions';
 import { searchShared } from '@/lib/shared-catalog.functions';
@@ -25,11 +25,10 @@ import type { SharedHit } from '@/lib/shared-catalog';
 import { cn } from '@/lib/utils';
 
 const MODES = [
-  { id: 'musica', label: 'Música', icon: Music, placeholder: 'Nome da música…' },
-  { id: 'artista', label: 'Artista', icon: Mic2, placeholder: 'Nome do artista ou banda…' },
+  { id: 'musica', label: 'Música e Artista', icon: Music, placeholder: 'Nome da música ou do artista…' },
   { id: 'estilo', label: 'Estilo', icon: Disc3, placeholder: 'Sertanejo, samba, MPB…' },
-  { id: 'link', label: 'Por link', icon: Link2, placeholder: '' },
-  { id: 'texto', label: 'Colar texto', icon: ClipboardPaste, placeholder: '' },
+  { id: 'link', label: 'Link', icon: Link2, placeholder: '' },
+  { id: 'texto', label: 'Colar Cifra', icon: ClipboardPaste, placeholder: '' },
 ] as const;
 type Mode = (typeof MODES)[number]['id'];
 // zod v4 schemas plug into the router directly (Standard Schema); .catch keeps a bad URL from breaking the page.
@@ -48,6 +47,7 @@ const HOUR = 60 * 60_000;
 
 function Buscar() {
   const search = Route.useSearch(); const navigate = useNavigate({ from: '/buscar' });
+  // Old links with modo=artista land on the single music-and-artist search.
   const mode: Mode = MODES.find((m) => m.id === search.modo)?.id ?? 'musica';
   const q = search.q.trim().slice(0, 120);
   const fonte = publicUrl.safeParse(search.fonte).success ? search.fonte : '';
@@ -57,60 +57,68 @@ function Buscar() {
   useEffect(() => { setDraft(q); }, [q, mode]);
   const go = (next: { modo?: Mode; q?: string; fonte?: string }) => void navigate({ to: '.', search: (prev) => ({ ...prev, fonte: '', ...next }) });
 
-  const enabled = !!user && q.length >= 2;
-  // The shared catalog answers first; the web (and AI cleanup) is searched only when it lacks the song or on request.
-  const sharedQ = useQuery({ queryKey: ['acervo', mode, q], queryFn: () => findShared({ data: { query: q, artist: mode === 'artista' } }), enabled: !!user && (mode === 'musica' || (mode === 'artista' && enabled)), staleTime: 60_000 });
+  const enabled = !!user && q.length >= 2; const music = mode === 'musica';
+  // One field for songs and artists: the shared catalog answers first, the text is checked as an artist name at the same time,
+  // and the web (with AI cleanup) is searched for songs only when the catalog lacks them or on request.
+  const sharedQ = useQuery({ queryKey: ['acervo', q], queryFn: () => findShared({ data: { query: q } }), enabled: !!user && music, staleTime: 60_000 });
   const sharedRows = useMemo<Row[]>(() => (sharedQ.data?.songs ?? []).map(sharedRow), [sharedQ.data]);
+  const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : { strict: true }) } }), enabled: enabled && music, staleTime: HOUR });
+  const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
   const [webFor, setWebFor] = useState('');
-  const webWanted = sharedQ.isError || (sharedQ.isSuccess && (sharedRows.length === 0 || webFor === q));
-  const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && mode === 'musica' && webWanted, staleTime: HOUR });
-  const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : {}) } }), enabled: enabled && mode === 'artista', staleTime: HOUR });
+  const webWanted = webFor === q || (!fonte && (sharedQ.isError || (sharedQ.isSuccess && sharedRows.length === 0)));
+  const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && music && webWanted, staleTime: HOUR });
   const styleQ = useQuery({ queryKey: ['busca', 'estilo', q], queryFn: () => findStyle({ data: { style: q } }), enabled: enabled && mode === 'estilo', staleTime: HOUR });
-  const artistRows = useMemo<Row[]>(() => {
-    const shared = new Map(sharedRows.map((r) => [itemKey(r.title, r.artist), r]));
-    const web = (artistQ.data?.songs ?? []).map((r) => { const hit = shared.get(itemKey(r.title, r.artist)); if (hit) shared.delete(itemKey(r.title, r.artist)); return hit?.catalogId ? { ...r, catalogId: hit.catalogId } : r; });
-    return [...web, ...shared.values()];
-  }, [artistQ.data, sharedRows]);
-  const active = mode === 'musica' ? songsQ : mode === 'artista' ? artistQ : mode === 'estilo' ? styleQ : null;
-  const searching = !!active?.isFetching || (mode === 'musica' && !!q && sharedQ.isFetching);
-  const problem = mode === 'artista' && artistRows.length ? '' : active?.isError ? 'Entre na sua conta e confira a conexão para buscar.' : active?.data?.error ?? '';
-
-  const webRows = useMemo<Row[]>(() => (songsQ.data?.songs ?? []).map((s, i) => ({ title: s.title, artist: s.artist, sources: s.versions.map((v) => v.url), rank: i + 1 })), [songsQ.data]);
+  const { artistRows, otherShared, webRows, shortcuts } = useMemo(() => {
+    const ofArtist = (name: string) => !!artistName && sameArtist(artistName, name);
+    const shared = new Map(sharedRows.filter((r) => ofArtist(r.artist)).map((r) => [itemKey(r.title, r.artist), r]));
+    const listed = (artistQ.data?.songs ?? []).map((r) => { const key = itemKey(r.title, r.artist); const hit = shared.get(key); shared.delete(key); return hit?.catalogId ? { ...r, catalogId: hit.catalogId } : r; });
+    return {
+      artistRows: artistName ? [...listed, ...shared.values()] : [],
+      otherShared: sharedRows.filter((r) => !ofArtist(r.artist)),
+      webRows: (songsQ.data?.songs ?? []).filter((s) => !ofArtist(s.artist) && !(s.artist === '' && ofArtist(s.title))).map((s, i): Row => ({ title: s.title, artist: s.artist, sources: s.versions.map((v) => v.url), rank: i + 1 })),
+      shortcuts: (songsQ.data?.artists ?? []).filter((a) => !ofArtist(a.name)),
+    };
+  }, [artistQ.data, artistName, sharedRows, songsQ.data]);
+  const found = artistRows.length > 0 || otherShared.length > 0 || webRows.length > 0;
+  const searching = music ? !!q && (sharedQ.isFetching || artistQ.isFetching || songsQ.isFetching) : styleQ.isFetching;
+  const problem = music
+    ? found ? '' : songsQ.isError || (!!fonte && artistQ.isError) ? 'Entre na sua conta e confira a conexão para buscar.' : songsQ.data?.error ?? (fonte ? artistQ.data?.error : '') ?? ''
+    : mode === 'estilo' ? styleQ.isError ? 'Entre na sua conta e confira a conexão para buscar.' : styleQ.data?.error ?? '' : '';
   const modeInfo = MODES.find((m) => m.id === mode) ?? MODES[0];
-  const genreGuess = mode === 'musica' && q ? findGenre(q) : undefined;
+  const genreGuess = music && q ? findGenre(q) : undefined;
+
 
   return <AppShell><PageTitle>Buscar cifras</PageTitle>
-    <div className="mb-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Tipo de busca">{MODES.map((m) => <Button key={m.id} role="tab" aria-selected={mode === m.id} size="sm" variant={mode === m.id ? 'default' : 'secondary'} className="shrink-0" onClick={() => go({ modo: m.id, q: m.id === 'link' || m.id === 'texto' ? '' : mode === 'estilo' || m.id === 'estilo' ? '' : q })}><m.icon />{m.label}</Button>)}</div>
+    <div className="mb-4 grid grid-cols-4 gap-1.5" role="tablist" aria-label="Tipo de busca">{MODES.map((m) => <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={cn('flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs leading-tight font-semibold transition-colors sm:flex-row sm:gap-2 sm:text-sm', mode === m.id ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')} onClick={() => go({ modo: m.id, q: m.id === mode ? q : '' })}><m.icon className="size-4 shrink-0" /><span className="text-balance">{m.label}</span></button>)}</div>
     {mode !== 'texto' && !user && <div className="mb-5 flex flex-wrap items-center gap-3 border-y py-4"><p className="text-sm text-muted-foreground">Entre para buscar e guardar cifras na sua conta.</p><Button asChild variant="outline"><Link to="/conta">Entrar</Link></Button></div>}
 
-    {(mode === 'musica' || mode === 'artista' || mode === 'estilo') && <form onSubmit={(e) => { e.preventDefault(); if (draft.trim().length >= 2) go({ q: draft.trim() }); }} className="flex gap-2">
-      <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" /><Input aria-label={modeInfo.placeholder} placeholder={modeInfo.placeholder} value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} className="h-12 pl-10 text-base" />{draft && <button type="button" aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground" onClick={() => { setDraft(''); if (mode === 'estilo') go({ q: '' }); }}><X className="size-4" /></button>}</div>
+    {(music || mode === 'estilo') && <form onSubmit={(e) => { e.preventDefault(); if (draft.trim().length >= 2) go({ q: draft.trim() }); }} className="flex gap-2">
+      <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" /><Input aria-label={modeInfo.placeholder} placeholder={modeInfo.placeholder} value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} className="h-12 pr-9 pl-10 text-base" />{draft && <button type="button" aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground" onClick={() => { setDraft(''); if (mode === 'estilo') go({ q: '' }); }}><X className="size-4" /></button>}</div>
       <Button type="submit" className="h-12 shrink-0" disabled={!user || draft.trim().length < 2}>{searching ? <LoaderCircle className="animate-spin" /> : <Search />}<span className="hidden sm:inline">Buscar</span></Button>
     </form>}
 
     {mode === 'estilo' && <div className="mt-4 flex flex-wrap gap-2">{GENRES.map((g) => <Button key={g.id} size="sm" variant={normalize(q) === normalize(g.label) || q === g.id ? 'default' : 'outline'} className="rounded-full" disabled={!user} onClick={() => go({ q: g.label })}>{g.label}</Button>)}</div>}
 
-    {searching && !active?.data && <Searching mode={mode} />}
-    {problem && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{problem}</p>}
+    {searching && (music ? !found : !styleQ.data) && <Searching mode={mode} />}
+    {problem && !searching && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{problem}</p>}
 
-    {mode === 'musica' && !q && sharedRows.length > 0 && <div className="mt-6"><SongList rows={sharedRows} showArtist extract={extract} order="rank" label="Adicionadas recentemente ao acervo CifraShow" /></div>}
-    {mode === 'musica' && q && sharedRows.length > 0 && <div className="mt-6">
-      <SongList key={`acervo-${q}`} rows={sharedRows} showArtist extract={extract} order="rank" label={`${sharedRows.length} cifra${sharedRows.length === 1 ? '' : 's'} pronta${sharedRows.length === 1 ? '' : 's'} no acervo CifraShow`} />
-      {webFor !== q && <Button variant="outline" className="mt-3 w-full" disabled={!user} onClick={() => setWebFor(q)}><Globe />Buscar mais versões na internet</Button>}
+    {music && !q && sharedRows.length > 0 && <div className="mt-6"><SongList rows={sharedRows} showArtist extract={extract} order="rank" label="Adicionadas recentemente ao acervo CifraShow" /></div>}
+    {music && q && artistRows.length > 0 && <div className="mt-6">
+      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistName}</h2></div>
+      <SongList key={`artista-${artistName}`} rows={artistRows} extract={extract} order="rank" label={`${artistRows.length} músicas · mais tocadas primeiro`} />
     </div>}
-    {mode === 'musica' && q && songsQ.data && <div className="mt-6">
-      {(songsQ.data.artists.length > 0 || genreGuess) && <div className="mb-5 flex flex-wrap gap-2">{songsQ.data.artists.map((a) => <ShortcutCard key={a.url} icon={<Mic2 className="size-5" />} label="Todas as músicas de" title={a.name} onClick={() => go({ modo: 'artista', q: a.name, fonte: a.url })} />)}{genreGuess && <ShortcutCard icon={<Disc3 className="size-5" />} label="Estilo" title={genreGuess.label} onClick={() => go({ modo: 'estilo', q: genreGuess.label })} />}</div>}
-      {webRows.length > 0 ? <SongList rows={webRows} showArtist extract={extract} order="rank" label="Encontradas na internet · a melhor versão primeiro" /> : !problem && !sharedRows.length && <Empty>Nenhuma cifra encontrada. <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => go({ modo: 'artista' })}>Buscar “{q}” como artista</button></Empty>}
+    {music && q && otherShared.length > 0 && <div className="mt-6">
+      <SongList key={`acervo-${q}`} rows={otherShared} showArtist extract={extract} order="rank" label={`${otherShared.length} cifra${otherShared.length === 1 ? '' : 's'} pronta${otherShared.length === 1 ? '' : 's'} no acervo CifraShow`} />
     </div>}
-
-    {mode === 'artista' && q && artistRows.length > 0 && <div className="mt-6">
-      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistQ.data?.artist ?? sharedRows[0]?.artist ?? q}</h2></div>
-      <SongList key={artistQ.data?.artist ?? q} rows={artistRows} extract={extract} order="rank" label={`${artistRows.length} músicas · mais tocadas primeiro`} />
+    {music && q && !webWanted && !searching && <Button variant="outline" className="mt-4 w-full" disabled={!user} onClick={() => setWebFor(q)}><Globe />Buscar músicas com esse nome na internet</Button>}
+    {music && q && songsQ.data && <div className="mt-6">
+      {(shortcuts.length > 0 || genreGuess) && <div className="mb-5 flex flex-wrap gap-2">{shortcuts.map((a) => <ShortcutCard key={a.url} icon={<Mic2 className="size-5" />} label="Todas as músicas de" title={a.name} onClick={() => go({ q: a.name, fonte: a.url })} />)}{genreGuess && <ShortcutCard icon={<Disc3 className="size-5" />} label="Estilo" title={genreGuess.label} onClick={() => go({ modo: 'estilo', q: genreGuess.label })} />}</div>}
+      {webRows.length > 0 ? <SongList key={`web-${q}`} rows={webRows} showArtist extract={extract} order="rank" label="Encontradas na internet · a melhor versão primeiro" /> : !problem && !found && !searching && <Empty>Nenhuma música ou artista encontrado com “{q}”. Confira a escrita ou tente o nome da música junto com o do artista.</Empty>}
     </div>}
 
     {mode === 'estilo' && q && styleQ.data && <div className="mt-6 space-y-8">
       <h2 className="text-2xl font-extrabold">{styleQ.data.style}</h2>
-      {styleQ.data.artists.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Artistas</h3><ArtistStrip artists={styleQ.data.artists} onPick={(a) => go({ modo: 'artista', q: a.name, fonte: a.url })} /></section>}
+      {styleQ.data.artists.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Artistas</h3><ArtistStrip artists={styleQ.data.artists} onPick={(a) => go({ modo: 'musica', q: a.name, fonte: a.url })} /></section>}
       {styleQ.data.songs.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Mais tocadas da semana</h3><SongList key={styleQ.data.style} rows={styleQ.data.songs} showArtist extract={extract} order="rank" label={`${styleQ.data.songs.length} músicas em alta`} /></section>}
     </div>}
 
@@ -119,8 +127,9 @@ function Buscar() {
   </AppShell>;
 }
 
+
 function Searching({ mode }: { mode: Mode }) {
-  const text = mode === 'artista' ? 'Reunindo todas as músicas do artista nos sites de cifras…' : mode === 'estilo' ? 'Buscando artistas e músicas em alta…' : 'Procurando no acervo CifraShow e nos sites de cifras…';
+  const text = mode === 'estilo' ? 'Buscando artistas e músicas em alta…' : 'Procurando músicas e artistas no acervo CifraShow e nos sites de cifras…';
   return <div className="mt-6" role="status"><p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{text}</p>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-14 w-full" />)}</div>;
 }
 const Empty = ({ children }: { children: ReactNode }) => <p className="py-10 text-muted-foreground">{children}</p>;
