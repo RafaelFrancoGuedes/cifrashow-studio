@@ -1,4 +1,7 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { parseContent } from './chords';
+import { formatChordContent } from './chord-format';
+import { follow, lineAt, lyricWords, spokenWords, type VoiceStop } from './voice-follow';
 export function useAutoScroll(playing: boolean, speed: number, onEnd?: () => void) {
   const sp = useRef(speed); sp.current = speed;
   const end = useRef(onEnd); end.current = onEnd;
@@ -90,4 +93,52 @@ export function usePageSwipe(page: RefObject<HTMLElement | null>, options: { ena
     node.addEventListener('pointerdown', down); node.addEventListener('pointermove', move); node.addEventListener('pointerup', up); node.addEventListener('pointercancel', cancel);
     return () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', move); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', cancel); };
   }, [page, options.enabled]);
+}
+
+type Recognition = {
+  lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null;
+  start: () => void; abort: () => void;
+};
+/**
+ * Scroll by the singer's voice, like karaoke: the browser's speech recognition is compared with the lyrics and the
+ * line being sung is kept in the middle of the screen. The page moves only on words that match the lyrics.
+ * `songKey` restarts the position (a new song); `onStop` reports why listening could not go on.
+ */
+export function useVoiceFollow(on: boolean, content: string, songKey: string, onStop: (reason: VoiceStop) => void) {
+  const words = useMemo(() => lyricWords(parseContent(formatChordContent(content))), [content]);
+  const list = useRef(words); list.current = words;
+  const stop = useRef(onStop); stop.current = onStop;
+  useEffect(() => {
+    if (!on) return;
+    const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) { stop.current('unsupported'); return; }
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let cursor = 0; let line: number | null = null; let marked: Element | null = null; let dead = false; let timer = 0;
+    const show = () => {
+      const next = lineAt(list.current, cursor); if (next === null || next === line) return;
+      line = next;
+      const el = document.querySelector(`[data-testid="chord-sheet"] [data-line="${next}"]`); if (!el) return;
+      marked?.classList.remove('singing-line'); el.classList.add('singing-line'); marked = el;
+      el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    };
+    const rec = new Ctor(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      let text = '';
+      for (let i = Math.max(0, event.results.length - 2); i < event.results.length; i++) text += ` ${event.results[i]?.[0]?.transcript ?? ''}`;
+      const moved = follow(list.current, cursor, spokenWords(text).slice(-6));
+      if (moved !== cursor) { cursor = moved; show(); }
+    };
+    rec.onerror = (event) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') { dead = true; stop.current('denied'); }
+      else if (event.error === 'network') { dead = true; stop.current('network'); }
+    };
+    // The browser ends listening after a silence: keep it going for the whole song.
+    const begin = () => { if (dead) return; try { rec.start(); } catch { /* already listening */ } };
+    rec.onend = () => { if (!dead) timer = window.setTimeout(begin, 250); };
+    begin();
+    return () => { dead = true; window.clearTimeout(timer); rec.onresult = null; rec.onend = null; rec.onerror = null; try { rec.abort(); } catch { /* not started */ } marked?.classList.remove('singing-line'); };
+  }, [on, songKey]);
 }

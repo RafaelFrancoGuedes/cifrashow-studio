@@ -49,7 +49,7 @@ export function ChordSheet({ content, fontSize, columns, onChord, fit, onLayout 
         // Instrumental lines (intro, solos) show only their chords, without an empty lyric row below.
         const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
         return (
-          <div key={i} className="mb-1 flex flex-wrap whitespace-pre-wrap break-inside-avoid">
+          <div key={i} data-line={i} className="mb-1 flex flex-wrap whitespace-pre-wrap break-inside-avoid">
             {b.segments.map((s, j) => (
               <span key={j} className="inline-flex max-w-full flex-col">
                 {hasChord && (

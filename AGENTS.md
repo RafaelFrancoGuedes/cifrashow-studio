@@ -36,3 +36,4 @@ use the editor.
 - Keep stage controls in a dedicated show route and shared browser hooks so the ordinary reader and live performance use the same scrolling behavior.
 - Use the pure shared chord formatter for saving, extraction and rendering, and keep chord inspection in ChordSheet with bundled diagrams so cached songs and all readers behave consistently without network requests.
 - Songs and artists share one search field: the typed text is checked as an artist name with the strict `sameArtist` rule in parallel with the song search, so a song title never opens an unrelated artist.
+- Voice-following scroll matches browser speech recognition against the lyric words in the pure `src/lib/voice-follow.ts` and moves the page only from that match, so the reader and the show share one tested rule and nothing scrolls on noise.
