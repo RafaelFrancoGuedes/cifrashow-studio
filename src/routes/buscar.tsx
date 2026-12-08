@@ -62,10 +62,13 @@ function Buscar() {
   // and the web (with AI cleanup) is searched for songs only when the catalog lacks them or on request.
   const sharedQ = useQuery({ queryKey: ['acervo', q], queryFn: () => findShared({ data: { query: q } }), enabled: !!user && music, staleTime: 60_000 });
   const sharedRows = useMemo<Row[]>(() => (sharedQ.data?.songs ?? []).map(sharedRow), [sharedQ.data]);
-  const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : { strict: true }) } }), enabled: enabled && music, staleTime: HOUR });
-  const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
   const [webFor, setWebFor] = useState('');
+  // A internet só entra quando o acervo não respondeu (ou o usuário pediu): a busca do artista
+  // na internet respeita a mesma regra, para não gastar créditos à toa quando o acervo já tem a resposta.
   const webWanted = webFor === q || (!fonte && (sharedQ.isError || (sharedQ.isSuccess && sharedRows.length === 0)));
+const artistWanted = !!fonte || webWanted;
+const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : { strict: true }) } }), enabled: enabled && music && artistWanted, staleTime: HOUR });
+const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
   const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && music && webWanted, staleTime: HOUR });
   const styleQ = useQuery({ queryKey: ['busca', 'estilo', q], queryFn: () => findStyle({ data: { style: q } }), enabled: enabled && mode === 'estilo', staleTime: HOUR });
   const { artistRows, otherShared, webRows, shortcuts } = useMemo(() => {
