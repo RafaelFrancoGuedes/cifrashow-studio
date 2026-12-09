@@ -15,6 +15,13 @@
       "when": 1796258151013,
       "tag": "0001_create_shared_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796774688583,
+      "tag": "0002_add_genre_to_catalog_songs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE public.catalog_songs ADD COLUMN genre text;
