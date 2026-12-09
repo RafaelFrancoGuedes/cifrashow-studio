@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { generateChatCompletion } from '@lovable.dev/ai-gateway';
 import { completeness, normalizeExtraction, publicUrl, quickExtract, versionScore, type ArtistHit, type SongHit } from './search-rules';
 import { artistKey, artistSlugFromUrl, artistSongsFromMarkdown, findGenre, GENRES, isChordSite, isSongUrl, matchesQuery, mergeSongs, pageHeading, sameArtist, siteName, slugify, splitPageTitle, styleArtistsFromMarkdown, styleSongsFromMarkdown, type CatalogArtist, type CatalogSong } from './catalog';
+import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { normalize } from './music-rules';
 import { detectKey } from './chords';
 import { findShared, shareToCatalog } from './shared-catalog.server';
@@ -101,7 +102,16 @@ export const artistSongs = createServerFn({ method: 'POST' }).middleware([requir
 
 /** Most played songs and main artists of a music style. Unknown styles fall back to a web search. */
 export const styleCatalog = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({ style: z.string().trim().min(2).max(60) })).handler(async ({ data }): Promise<{ style: string; songs: CatalogSong[]; artists: CatalogArtist[]; error: string | null }> => {
-  const genre = GENRES.find((g) => g.id === data.style) ?? findGenre(data.style);
+    const genre = GENRES.find((g) => g.id === data.style) ?? findGenre(data.style);
+    if (genre) {
+                const { data: rows, error: dbError } = await supabaseAdmin.from('catalog_songs').select('id,title,artist,downloads').eq('genre', genre.id).order('downloads', { ascending: false }).limit(200);
+          if (!dbError && rows?.length) {
+                  const artists = [...new Map(rows.map((r) => [artistKey(r.artist), { name: r.artist, url: '' }])).values()].slice(0, 36);
+                  const songs = rows.map((r, i) => ({ title: r.title, artist: r.artist, sources: [] as string[], catalogId: r.id, rank: i + 1 }));
+                  return { style: genre.label, songs, artists, error: null };
+          }
+          if (dbError) console.error('Estilo (acervo):', dbError);
+    }
   if (!genre) {
     try {
       const web = await webSearch(`site:cifraclub.com.br ${data.style} cifras mais tocadas`, 20);
