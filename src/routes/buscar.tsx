@@ -122,7 +122,7 @@ const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
     {mode === 'estilo' && q && styleQ.data && <div className="mt-6 space-y-8">
       <h2 className="text-2xl font-extrabold">{styleQ.data.style}</h2>
       {styleQ.data.artists.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Artistas</h3><ArtistStrip artists={styleQ.data.artists} onPick={(a) => go({ modo: 'musica', q: a.name, fonte: a.url })} /></section>}
-      {styleQ.data.songs.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">Mais tocadas da semana</h3><SongList key={styleQ.data.style} rows={styleQ.data.songs} showArtist extract={extract} order="rank" label={`${styleQ.data.songs.length} músicas em alta`} /></section>}
+      {styleQ.data.songs.length > 0 && <section><h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-muted-foreground">{styleQ.data.songs[0]?.catalogId ? 'Músicas do acervo' : 'Mais tocadas da semana'}</h3><SongList key={styleQ.data.style} rows={styleQ.data.songs} showArtist extract={extract} order="rank" label={`${styleQ.data.songs.length} músicas ${styleQ.data.songs[0]?.catalogId ? 'no acervo' : 'em alta'}`} /></section>}
     </div>}
 
     {mode === 'link' && <LinkImport extract={extract} disabled={!user} />}
@@ -140,7 +140,7 @@ function ShortcutCard({ icon, label, title, onClick }: { icon: ReactNode; label:
   return <button onClick={onClick} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:bg-accent"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-primary">{icon}</span><span className="min-w-0"><span className="block text-xs text-muted-foreground">{label}</span><span className="block truncate font-bold">{title}</span></span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></button>;
 }
 function ArtistStrip({ artists, onPick }: { artists: CatalogArtist[]; onPick: (a: CatalogArtist) => void }) {
-  return <div className="flex flex-wrap gap-2">{artists.map((a) => <Button key={a.url} variant="secondary" className="rounded-full" onClick={() => onPick(a)}><Mic2 />{a.name}</Button>)}</div>;
+  return <div className="flex flex-wrap gap-2">{artists.map((a) => <Button key={a.name} variant="secondary" className="rounded-full" onClick={() => onPick(a)}><Mic2 />{a.name}</Button>)}</div>;
 }
 
 const PAGE = 60;
