@@ -127,7 +127,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      search_catalog_artists: {
+        Args: { max_rows?: number; words: string[] }
+        Returns: {
+          artist: string
+          songs: number
+        }[]
+      }
+      search_catalog_songs: {
+        Args: { max_rows?: number; words: string[] }
+        Returns: {
+          artist: string
+          id: string
+          key: string
+          title: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

@@ -4,6 +4,8 @@ import { allChords, parseChord } from './chords';
 
 /** A song of the shared CifraShow catalog, as search lists show it. */
 export type SharedHit = { id: string; title: string; artist: string; key: string };
+/** An artist of the shared catalog that matches a search, with how many songs it has there. */
+export type SharedArtist = { name: string; songs: number };
 
 /** Keys that make one catalog entry per song: same title and artist, however they are written. */
 export function catalogKeys(title: string, artist: string) {

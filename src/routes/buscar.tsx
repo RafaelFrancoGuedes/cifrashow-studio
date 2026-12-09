@@ -68,7 +68,9 @@ function Buscar() {
   const webWanted = webFor === q || (!fonte && (sharedQ.isError || (sharedQ.isSuccess && sharedRows.length === 0)));
 const artistWanted = !!fonte || webWanted;
 const artistQ = useQuery({ queryKey: ['busca', 'artista', q, fonte], queryFn: () => findArtist({ data: { query: q, ...(fonte ? { url: fonte } : { strict: true }) } }), enabled: enabled && music && artistWanted, staleTime: HOUR });
-const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
+// The artist comes from the sites when they were asked, otherwise from the catalog when the typed text is one of its artists.
+  const artistName = artistQ.data?.songs.length ? artistQ.data.artist : sharedQ.data?.artist ?? '';
+  const catalogArtists = sharedQ.data?.artists ?? [];
   const songsQ = useQuery({ queryKey: ['busca', 'musica', q], queryFn: () => findSongs({ data: { query: q } }), enabled: enabled && music && webWanted, staleTime: HOUR });
   const styleQ = useQuery({ queryKey: ['busca', 'estilo', q], queryFn: () => findStyle({ data: { style: q } }), enabled: enabled && mode === 'estilo', staleTime: HOUR });
   const { artistRows, otherShared, webRows, shortcuts } = useMemo(() => {
@@ -82,10 +84,12 @@ const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
       shortcuts: (songsQ.data?.artists ?? []).filter((a) => !ofArtist(a.name)),
     };
   }, [artistQ.data, artistName, sharedRows, songsQ.data]);
-  const found = artistRows.length > 0 || otherShared.length > 0 || webRows.length > 0;
+  const found = artistRows.length > 0 || otherShared.length > 0 || webRows.length > 0 || catalogArtists.length > 0;
   const searching = music ? !!q && (sharedQ.isFetching || artistQ.isFetching || songsQ.isFetching) : styleQ.isFetching;
+  const webProblem = songsQ.isError || (!!fonte && artistQ.isError) ? 'Entre na sua conta e confira a conexão para buscar.' : songsQ.data?.error ?? (fonte ? artistQ.data?.error : '') ?? '';
+  // The catalog is the main source: a web failure only shows when the catalog had nothing either, and says so.
   const problem = music
-    ? found ? '' : songsQ.isError || (!!fonte && artistQ.isError) ? 'Entre na sua conta e confira a conexão para buscar.' : songsQ.data?.error ?? (fonte ? artistQ.data?.error : '') ?? ''
+    ? found || !q ? '' : webProblem ? `${sharedQ.isError ? 'Não foi possível consultar o acervo CifraShow agora.' : `Nada no acervo CifraShow com “${q}”.`} Na internet: ${webProblem}` : ''
     : mode === 'estilo' ? styleQ.isError ? 'Entre na sua conta e confira a conexão para buscar.' : styleQ.data?.error ?? '' : '';
   const modeInfo = MODES.find((m) => m.id === mode) ?? MODES[0];
   const genreGuess = music && q ? findGenre(q) : undefined;
@@ -106,6 +110,7 @@ const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
     {problem && !searching && <p role="alert" className="mt-4 border-l-2 border-destructive pl-3 text-sm text-destructive">{problem}</p>}
 
     {music && !q && sharedRows.length > 0 && <div className="mt-6"><SongList rows={sharedRows} showArtist extract={extract} order="rank" label="Adicionadas recentemente ao acervo CifraShow" /></div>}
+    {music && q && catalogArtists.length > 0 && <div className="mt-6 flex flex-wrap gap-2">{catalogArtists.map((a) => <ShortcutCard key={a.name} icon={<Mic2 className="size-5" />} label={`${a.songs} cifra${a.songs === 1 ? '' : 's'} no acervo de`} title={a.name} onClick={() => go({ q: a.name })} />)}</div>}
     {music && q && artistRows.length > 0 && <div className="mt-6">
       <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Artista</p><h2 className="text-2xl font-extrabold">{artistName}</h2></div>
       <SongList key={`artista-${artistName}`} rows={artistRows} extract={extract} order="rank" label={`${artistRows.length} músicas · mais tocadas primeiro`} />
@@ -116,7 +121,7 @@ const artistName = artistQ.data?.songs.length ? artistQ.data.artist : '';
     {music && q && !webWanted && !searching && <Button variant="outline" className="mt-4 w-full" disabled={!user} onClick={() => setWebFor(q)}><Globe />Buscar músicas com esse nome na internet</Button>}
     {music && q && songsQ.data && <div className="mt-6">
       {(shortcuts.length > 0 || genreGuess) && <div className="mb-5 flex flex-wrap gap-2">{shortcuts.map((a) => <ShortcutCard key={a.url} icon={<Mic2 className="size-5" />} label="Todas as músicas de" title={a.name} onClick={() => go({ q: a.name, fonte: a.url })} />)}{genreGuess && <ShortcutCard icon={<Disc3 className="size-5" />} label="Estilo" title={genreGuess.label} onClick={() => go({ modo: 'estilo', q: genreGuess.label })} />}</div>}
-      {webRows.length > 0 ? <SongList key={`web-${q}`} rows={webRows} showArtist extract={extract} order="rank" label="Encontradas na internet · a melhor versão primeiro" /> : !problem && !found && !searching && <Empty>Nenhuma música ou artista encontrado com “{q}”. Confira a escrita ou tente o nome da música junto com o do artista.</Empty>}
+      {webRows.length > 0 ? <SongList key={`web-${q}`} rows={webRows} showArtist extract={extract} order="rank" label="Encontradas na internet · a melhor versão primeiro" /> : !problem && !found && !searching && <Empty>Nenhuma música ou artista encontrado com “{q}”. Tente só uma parte do nome da música ou do artista.</Empty>}
     </div>}
 
     {mode === 'estilo' && q && styleQ.data && <div className="mt-6 space-y-8">

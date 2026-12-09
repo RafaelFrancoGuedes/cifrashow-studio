@@ -1,23 +1,34 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { artistKey } from './catalog';
-import { searchWords, type SharedHit } from './shared-catalog';
+import { artistKey, sameArtist } from './catalog';
+import { searchWords, type SharedArtist, type SharedHit } from './shared-catalog';
 import { shareToCatalog } from './shared-catalog.server';
 
-/** Songs already in the shared catalog: by title/artist words, every song of one artist, or the newest when the search is empty. */
+/**
+ * The shared catalog, always asked first: songs whose title or artist contains the typed words (partial words and close
+ * spellings count), the catalog artists that match, and every song of the artist when the text is an artist's name.
+ * An empty search lists the newest songs.
+ */
 export const searchShared = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ query: z.string().trim().max(120), artist: z.boolean().optional() }))
-  .handler(async ({ data, context }): Promise<{ songs: SharedHit[] }> => {
-    let request = context.supabase.from('catalog_songs').select('id,title,artist,key');
-    const words = searchWords(data.query);
-    if (data.artist) request = request.eq('artist_key', artistKey(data.query));
-    else for (const word of words) request = request.ilike('search_key', `%${word}%`);
-    const { data: rows, error } = await (data.artist ? request.order('downloads', { ascending: false }).limit(600)
-      : words.length ? request.order('downloads', { ascending: false }).limit(40)
-      : request.order('created_at', { ascending: false }).limit(30));
-    if (error) { console.error('Acervo:', error.message); return { songs: [] }; }
-    return { songs: rows };
+  .inputValidator(z.object({ query: z.string().trim().max(120) }))
+  .handler(async ({ data, context }): Promise<{ songs: SharedHit[]; artist: string; artists: SharedArtist[] }> => {
+    const db = context.supabase; const words = searchWords(data.query);
+    const fail = (message: string): never => { console.error('Acervo:', message); throw new Error('Não foi possível consultar o acervo agora.'); };
+    if (!words.length) {
+      const { data: rows, error } = await db.from('catalog_songs').select('id,title,artist,key').order('created_at', { ascending: false }).limit(30);
+      return { songs: rows ?? fail(error.message), artist: '', artists: [] };
+    }
+    const [found, names] = await Promise.all([db.rpc('search_catalog_songs', { words, max_rows: 60 }), db.rpc('search_catalog_artists', { words, max_rows: 6 })]);
+    if (found.error) fail(found.error.message);
+    if (names.error) console.error('Acervo (artistas):', names.error.message);
+    const artists = (names.data ?? []).map((a) => ({ name: a.artist, songs: Number(a.songs) }));
+    const exact = artists.find((a) => sameArtist(data.query, a.name));
+    if (exact) {
+      const all = await db.from('catalog_songs').select('id,title,artist,key').eq('artist_key', artistKey(exact.name)).order('downloads', { ascending: false }).order('title').limit(600);
+      if (all.data?.length) return { songs: all.data, artist: exact.name, artists: artists.filter((a) => a !== exact) };
+    }
+    return { songs: found.data ?? [], artist: '', artists };
   });
 
 /** Shares a clean sheet with every user; only its first contributor can replace it with an edited version. */
