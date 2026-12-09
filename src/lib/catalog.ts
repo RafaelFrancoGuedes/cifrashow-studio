@@ -36,7 +36,7 @@ export const siteRank = (url: string) => { try { const i = TRUSTED.indexOf(new U
 const CLUB_RESERVED = new Set(['estilos', 'explorar', 'academy', 'blog', 'letra', 'enviar', 'assine', 'ajuda', 'videos', 'novidades', 'afinador', 'metronomo', 'dicionario-de-acordes', 'pedir-videoaula', 'contribuir', 'top', 'mais-acessadas', 'listas']);
 const CIFRAS_RESERVED = new Set(['cifra', 'cifras', 'genero', 'generos', 'album', 'albuns', 'contribuir', 'cifras-premium', 'afinador', 'metronomo', 'dicionario', 'novidades', 'mais-acessadas', 'anuncie', 'canal', 'tablatura', 'tablaturas', 'tablatura-baixo', 'teclado', 'ukulele', 'cavaquinho', 'cifra-viola', 'cifra-flauta', 'escalas-guitarra', 'letra', 'perfil']);
 
-export type CatalogSong = { title: string; artist: string; sources: string[]; rank: number };
+export type CatalogSong = { title: string; artist: string; sources: string[]; rank: number; catalogId?: string };
 export type CatalogArtist = { name: string; url: string };
 type Link = { parts: string[]; url: URL };
 
