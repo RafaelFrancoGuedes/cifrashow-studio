@@ -31,7 +31,8 @@ export async function shareToCatalog(song: SharedSong, userId: string): Promise<
   const { data: existing, error } = await supabaseAdmin.from('catalog_songs').select('id,contributed_by,content').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
   if (error) throw error;
   if (!existing) {
-    const created = await supabaseAdmin.from('catalog_songs').upsert({ ...keys, ...fields, contributed_by: userId }, { onConflict: 'title_key,artist_key', ignoreDuplicates: true }).select('id').maybeSingle();
+        const { data: same } = await supabaseAdmin.from('catalog_songs').select('genre').eq('artist_key', keys.artist_key).not('genre', 'is', null).limit(1).maybeSingle();
+    const created = await supabaseAdmin.from('catalog_songs').upsert({ ...keys, ...fields, ...(same?.genre ? { genre: same.genre } : {}), contributed_by: userId }, { onConflict: 'title_key,artist_key', ignoreDuplicates: true }).select('id').maybeSingle();
     if (created.error) throw created.error;
     if (created.data) return created.data.id;
     const again = await supabaseAdmin.from('catalog_songs').select('id').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
