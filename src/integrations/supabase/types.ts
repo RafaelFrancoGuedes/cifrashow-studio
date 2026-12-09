@@ -24,6 +24,7 @@ export type Database = {
           contributed_by: string
           created_at: string
           downloads: number
+          genre: string | null
           id: string
           key: string
           search_key: string
@@ -42,6 +43,7 @@ export type Database = {
           contributed_by: string
           created_at?: string
           downloads?: number
+          genre?: string | null
           id?: string
           key?: string
           search_key?: string
@@ -59,6 +61,7 @@ export type Database = {
           contributed_by?: string
           created_at?: string
           downloads?: number
+          genre?: string | null
           id?: string
           key?: string
           search_key?: string
