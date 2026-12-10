@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { ChordPanel } from './ChordDiagram';
 import { cn } from "@/lib/utils";
-import { fitLayout, measureSheet } from '@/lib/sheet-layout';
+import { fitLayout, lineWords, measureSheet } from '@/lib/sheet-layout';
 
 /** Fit the sheet to the screen: font between min and max px, `reserve` px of the viewport height kept for bars. */
 export type SheetFit = { min: number; max: number; reserve: number };
@@ -50,8 +50,8 @@ export function ChordSheet({ content, fontSize, columns, onChord, fit, onLayout 
         const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
         return (
           <div key={i} data-line={i} className="mb-1 flex flex-wrap whitespace-pre-wrap break-inside-avoid">
-            {b.segments.map((s, j) => (
-              <span key={j} className="inline-flex max-w-full flex-col">
+            {lineWords(b.segments).map((word, w) => <span key={w} className="inline-flex max-w-full">{word.map((s, k) => { const j = s.segment; return (
+              <span key={k} className="inline-flex min-w-0 flex-col">
                 {hasChord && (
                   <span className="h-[1.6em]">
                     {s.chord && parseChord(s.chord) && <Popover open={active === `${i}-${j}`} onOpenChange={(open) => { if (!open) setActive(null); }}>
@@ -66,7 +66,7 @@ export function ChordSheet({ content, fontSize, columns, onChord, fit, onLayout 
                 {!instrumental && <span className="break-words">{s.text || (s.chord ? " " : "")}{s.chord && s.text.length < s.chord.length ? " ".repeat(s.chord.length - s.text.length + 1) : ""}</span>}
                 {instrumental && <span className="w-[0.6em]" />}
               </span>
-            ))}
+            ); })}</span>)}
           </div>
         );
       })}

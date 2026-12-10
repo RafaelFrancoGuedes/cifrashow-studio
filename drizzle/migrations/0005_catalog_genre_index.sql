@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS catalog_songs_genre_downloads_idx ON public.catalog_songs (genre, downloads DESC) WHERE genre IS NOT NULL;

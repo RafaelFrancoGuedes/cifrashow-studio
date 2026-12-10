@@ -7,8 +7,10 @@ export function noteIndex(n: string): number {
 }
 
 export type ParsedChord = { root: string; quality: string; bass?: string };
-const CHORD_RE = /^([A-G])([#b]?)([^/\s]*)(?:\/([A-G][#b]?))?$/;
-const QUALITY_OK = /^(m|M|maj|min|dim|aug|sus|add|º|°|\+|-|\d|\(|\)|b|#|7M|M7|°)*$/;
+// Brazilian sheets write added notes after a slash ("D7/9", "Bm7/5-", "E4/7"); only a slash before a note name is a bass.
+const CHORD_RE = /^([A-G])([#b]?)([^/\s]*(?:\/\d[^/\s]*)*)(?:\/([A-G][#b]?))?$/;
+const QUALITY_OK = /^(m|M|maj|min|dim|aug|sus|add|º|°|\+|-|\d|\(|\)|b|#|\/|7M|M7)*$/;
+const HALF_DIM = /m7b5|m7\(b5\)|ø|m7\/5[-b]|m7\(5-\)|m5-\/7/;
 
 export function parseChord(s: string): ParsedChord | null {
   const m = CHORD_RE.exec(s.trim());
@@ -59,7 +61,7 @@ export function chordIntervals(q: string): number[] {
   if (/aug|\+/.test(q)) base = [0, 4, 8];
   if (/sus4|sus(?!2)/.test(q)) base = [0, 5, 7];
   if (/sus2/.test(q)) base = [0, 2, 7];
-  if (/m7b5|m7\(b5\)|ø/.test(q)) base = [0, 3, 6, 10];
+  if (HALF_DIM.test(q)) base = [0, 3, 6, 10];
   else if (/maj7|7M|M7/.test(q)) base.push(11);
   else if (/7|9|11|13/.test(q) && !/add/.test(q)) base.push(/dim|º|°/.test(q) ? 9 : 10);
   if (/6/.test(q) && !/b6/.test(q)) base.push(9);
@@ -112,10 +114,31 @@ export function mapChords(text: string, fn: (c: string) => string): string {
   return text.replace(/\[([^\]]+)\]/g, (_, c: string) => `[${fn(c)}]`);
 }
 
+/** A chord as written on a chord line: "(F7)", "(A", "G)", "Bbo" or "C," give the chord itself; anything else gives null. */
+export function chordToken(raw: string): string | null {
+  const count = (s: string, c: string) => s.split(c).length - 1;
+  let t = raw.replace(/^\|+/, "").replace(/[|,;.:*]+$/, "");
+  if (t.startsWith("(")) { t = t.slice(1); if (t.endsWith(")") && count(t, ")") > count(t, "(")) t = t.slice(0, -1); }
+  else if (count(t, ")") > count(t, "(")) t = t.replace(/\)$/, "");
+  t = t.replace(/^([A-G][#b]?)o(?=\d|\/|$)/, "$1°");
+  return t && parseChord(t) ? t : null;
+}
+const REPEAT = /^\(?(?:\d+\s*x|x\s*\d+|bis)\)?$/i;
+const MARK = /^(?:[|\-/%()>.,:;*]+|\d+)$/;
+type LineToken = { col: number; chord: string } | { col: number; repeat: string };
+/** The chords and repeat marks ("2x", "bis") of a line holding nothing else but bars and separators; null for any other line. */
+function chordLineTokens(line: string): LineToken[] | null {
+  const out: LineToken[] = [];
+  for (const m of line.matchAll(/\S+/g)) {
+    const chord = chordToken(m[0]);
+    if (chord) out.push({ col: m.index, chord });
+    else if (REPEAT.test(m[0])) out.push({ col: m.index, repeat: m[0].replace(/[()\s]/g, "").toLowerCase() });
+    else if (!MARK.test(m[0])) return null;
+  }
+  return out.some((t) => "chord" in t) ? out : null;
+}
 export function isChordLine(line: string): boolean {
-  const toks = line.trim().split(/\s+/).filter(Boolean);
-  if (!toks.length) return false;
-  return toks.every((t) => parseChord(t.replace(/[()|]/g, "")) !== null || /^[|\-x\d]+$/.test(t));
+  return chordLineTokens(line) !== null;
 }
 
 const SECTION_WORDS = /^\s*\[?(intro|introdução|verso|estrofe|parte \d|pré[- ]?refrão|refrão|ponte|solo|final|interlúdio|outro|coro)\s*\d*\]?:?\s*$/i;
@@ -128,19 +151,18 @@ export function convertChordsAbove(text: string): string {
     const line = lines[i] ?? "";
     const sec = SECTION_WORDS.exec(line);
     if (sec) { out.push("## " + (sec[1] ?? "").toUpperCase()); continue; }
-    if (isChordLine(line) && !/\[/.test(line)) {
+    const tokens = /\[/.test(line) ? null : chordLineTokens(line);
+    if (tokens) {
       const next = lines[i + 1];
-      const positions: { col: number; chord: string }[] = [];
-      const re = /\S+/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(line))) positions.push({ col: m.index, chord: m[0] });
-      if (next !== undefined && next.trim() && !isChordLine(next) && !SECTION_WORDS.test(next)) {
+      const positions = tokens.flatMap((t) => "chord" in t ? [t] : []);
+      const repeats = tokens.flatMap((t) => "repeat" in t ? [` (${t.repeat})`] : []).join("");
+      if (next !== undefined && next.trim() && !next.startsWith("## ") && !isChordLine(next) && !SECTION_WORDS.test(next)) {
         let lyric = next.padEnd(Math.max(next.length, (positions.at(-1)?.col ?? 0) + 1));
         for (const p of [...positions].reverse()) lyric = lyric.slice(0, p.col) + `[${p.chord}]` + lyric.slice(p.col);
-        out.push(lyric.replace(/\s+$/, ""));
+        out.push(lyric.replace(/\s+$/, "") + repeats);
         i++;
       } else {
-        out.push(positions.map((p) => `[${p.chord}]`).join(" "));
+        out.push(positions.map((p) => `[${p.chord}]`).join(" ") + repeats);
       }
       continue;
     }
@@ -178,7 +200,7 @@ const A_SHAPE: Partial<Record<Kind, (number | null)[]>> = {
   sus4: [null, 0, 2, 2, 3, 0], sus2: [null, 0, 2, 2, 0, 0], dim: [null, 0, 1, 2, 1, null], m7b5: [null, 0, 1, 0, 1, null],
 };
 function kindOf(q: string): Kind {
-  if (/m7b5|m7\(b5\)|ø/.test(q)) return "m7b5";
+  if (HALF_DIM.test(q)) return "m7b5";
   if (/dim|º|°/.test(q)) return "dim";
   if (/sus2/.test(q)) return "sus2";
   if (/sus/.test(q)) return "sus4";

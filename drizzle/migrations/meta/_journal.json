@@ -36,6 +36,13 @@
       "when": 1796784853167,
       "tag": "0004_catalog_fuzzy_search_tolerance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796934501382,
+      "tag": "0005_catalog_genre_index",
+      "breakpoints": true
     }
   ]
 }

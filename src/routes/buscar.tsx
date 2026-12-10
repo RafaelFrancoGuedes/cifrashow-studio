@@ -3,7 +3,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe, Sparkles } from 'lucide-react';
+import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, PageTitle } from '@/components/AppShell';
 import { useAccount } from '@/components/AccountSync';
@@ -185,7 +185,7 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
       return <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
         <input type="checkbox" aria-label={`Selecionar ${r.title}`} className="size-5 accent-primary disabled:opacity-30" disabled={!!r.saved} checked={selected.has(r.key)} onChange={(e) => toggle(r.key, e.target.checked)} />
         <div className="min-w-0"><p className="truncate font-semibold"><span className="mr-2 font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{r.title}</p>
-          <p className="truncate text-xs text-muted-foreground">{r.catalogId && <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-primary"><Sparkles className="size-3" />Pronta</span>}{[showArtist && r.artist, ...(r.catalogId ? [] : [...new Set(r.sources.map(siteName))])].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
+          <p className="truncate text-xs text-muted-foreground">{[showArtist && r.artist, ...(r.catalogId ? [] : [...new Set(r.sources.map(siteName))])].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
         <RowAction job={job} songId={songId} onDownload={() => download([r])} source={r.sources[0]} title={r.title} />
       </li>;
     })}</ul>

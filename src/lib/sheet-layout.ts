@@ -1,21 +1,44 @@
-import type { Block } from './chords';
+import type { Block, Segment } from './chords';
 
 /** Advance width of one character of the sheet's monospace font, in em. */
 export const CHAR_EM = 0.6;
 
-/** Widest line (in characters, chords included) and total height (in em) of a parsed sheet. */
+/** One chord-over-text piece of a word; `segment` is the index of the line segment it came from. */
+export type Piece = { chord?: string; text: string; segment: number };
+/**
+ * A line as words that never break: a narrow screen wraps between words, and a chord in the middle of a word
+ * stays over its syllable instead of splitting the word in two.
+ */
+export function lineWords(segments: Segment[]): Piece[][] {
+  const words: Piece[][] = []; let open = false;
+  segments.forEach((s, segment) => {
+    (s.text.match(/\s*\S+\s*|\s+/g) ?? ['']).forEach((text, k) => {
+      const piece: Piece = k === 0 && s.chord !== undefined ? { chord: s.chord, text, segment } : { text, segment };
+      const last = words.at(-1);
+      if (open && last && !/^\s/.test(text)) last.push(piece); else words.push([piece]);
+      open = text !== '' && !/\s$/.test(text);
+    });
+  });
+  return words;
+}
+
+/**
+ * Line width the sheet is sized for (in characters, chords included) and total height (in em) of a parsed sheet.
+ * The width covers nine lines in ten: a few extra-long lines wrap between words instead of shrinking the whole song.
+ */
 export function measureSheet(blocks: Block[]): { chars: number; heightEm: number } {
-  let chars = 0; let heightEm = 0;
+  const widths: number[] = []; let heightEm = 0;
   for (const b of blocks) {
     if (b.type === 'empty') { heightEm += 0.9; continue; }
     if (b.type === 'section') { heightEm += 2.6; continue; }
     const hasChord = b.segments.some((s) => s.chord);
     const width = b.segments.reduce((n, s) => n + Math.max(s.text.length, s.chord ? s.chord.length + 1 : 0), 0);
-    chars = Math.max(chars, width);
+    widths.push(width);
     const instrumental = hasChord && b.segments.every((s) => !s.text.trim());
     heightEm += (hasChord && !instrumental ? 1.6 : 0) + 1.625 + 0.25;
   }
-  return { chars: Math.max(chars, 1), heightEm };
+  widths.sort((a, b) => a - b);
+  return { chars: Math.max(widths[Math.ceil(widths.length * 0.9) - 1] ?? 1, 1), heightEm };
 }
 
 export type FitInput = { width: number; height: number; chars: number; heightEm: number; min: number; max: number; gap?: number; maxColumns?: number };
