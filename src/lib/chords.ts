@@ -8,9 +8,9 @@ export function noteIndex(n: string): number {
 
 export type ParsedChord = { root: string; quality: string; bass?: string };
 // Brazilian sheets write added notes after a slash ("D7/9", "Bm7/5-", "E4/7"); only a slash before a note name is a bass.
-const CHORD_RE = /^([A-G])([#b]?)([^/\s]*(?:\/\d[^/\s]*)*)(?:\/([A-G][#b]?))?$/;
-const QUALITY_OK = /^(m|M|maj|min|dim|aug|sus|add|º|°|\+|-|\d|\(|\)|b|#|\/|7M|M7)*$/;
-const HALF_DIM = /m7b5|m7\(b5\)|ø|m7\/5[-b]|m7\(5-\)|m5-\/7/;
+const CHORD_RE = /^([A-G])([#b]?)([^/\s]*(?:\/[b#+-]?\d[^/\s]*)*)(?:\/([A-G][#b]?))?$/;
+const QUALITY_OK = /^(m|M|maj|min|dim|aug|sus|add|º|°|\+|-|\d|\(|\)|b|#|\/|,|7M|M7)*$/;
+const HALF_DIM = /m7b5|m7\/b5|m7\(b5\)|ø|m7\/5[-b]|m7\(5-\)|m5-\/7/;
 
 export function parseChord(s: string): ParsedChord | null {
   const m = CHORD_RE.exec(s.trim());
@@ -124,12 +124,12 @@ export function chordToken(raw: string): string | null {
   return t && parseChord(t) ? t : null;
 }
 const REPEAT = /^\(?(?:\d+\s*x|x\s*\d+|bis)\)?$/i;
-const MARK = /^(?:[|\-/%()>.,:;*]+|\d+)$/;
+const MARK = /^(?:[|\-/%()>.,:;*~–—{}]+|\d+|N\.?C\.?)$/i;
 type LineToken = { col: number; chord: string } | { col: number; repeat: string };
 /** The chords and repeat marks ("2x", "bis") of a line holding nothing else but bars and separators; null for any other line. */
 function chordLineTokens(line: string): LineToken[] | null {
   const out: LineToken[] = [];
-  for (const m of line.matchAll(/\S+/g)) {
+  for (const m of line.replace(/\^/g, ' ').matchAll(/\S+/g)) {
     const chord = chordToken(m[0]);
     if (chord) out.push({ col: m.index, chord });
     else if (REPEAT.test(m[0])) out.push({ col: m.index, repeat: m[0].replace(/[()\s]/g, "").toLowerCase() });
