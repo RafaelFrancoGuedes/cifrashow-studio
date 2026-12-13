@@ -107,8 +107,8 @@ type Recognition = {
  * `songKey` restarts the position (a new song); `onStop` reports why listening could not go on.
  */
 export function useVoiceFollow(on: boolean, content: string, songKey: string, onStop: (reason: VoiceStop) => void) {
-  const words = useMemo(() => lyricWords(parseContent(formatChordContent(content))), [content]);
-  const list = useRef(words); list.current = words;
+  const sheet = useMemo(() => { const blocks = parseContent(formatChordContent(content)); return { blocks, words: lyricWords(blocks) }; }, [content]);
+  const list = useRef(sheet); list.current = sheet;
   const stop = useRef(onStop); stop.current = onStop;
   useEffect(() => {
     if (!on) return;
@@ -118,17 +118,22 @@ export function useVoiceFollow(on: boolean, content: string, songKey: string, on
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cursor = 0; let line: number | null = null; let marked: Element | null = null; let dead = false; let timer = 0;
     const show = () => {
-      const next = lineAt(list.current, cursor); if (next === null || next === line) return;
+      const next = lineAt(list.current.words, cursor, list.current.blocks); if (next === null || next === line) return;
       line = next;
       const el = document.querySelector(`[data-testid="chord-sheet"] [data-line="${next}"]`); if (!el) return;
       marked?.classList.remove('singing-line'); el.classList.add('singing-line'); marked = el;
       el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
     };
-    const rec = new Ctor(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    const rec = new Ctor(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
     rec.onresult = (event) => {
-      let text = '';
-      for (let i = Math.max(0, event.results.length - 2); i < event.results.length; i++) text += ` ${event.results[i]?.[0]?.transcript ?? ''}`;
-      const moved = follow(list.current, cursor, spokenWords(text).slice(-6));
+      const n = event.results.length; const latest = event.results[n - 1]; if (!latest) return;
+      const before = n > 1 ? event.results[n - 2]?.[0]?.transcript ?? '' : '';
+      // Every reading the recognizer offers for the latest phrase is tried; the one that moves least wins, so the page never runs ahead of the singer.
+      let moved = cursor;
+      for (let a = 0; a < latest.length; a++) {
+        const at = follow(list.current.words, cursor, spokenWords(`${before} ${latest[a]?.transcript ?? ''}`).slice(-7));
+        if (at > cursor && (moved === cursor || at < moved)) moved = at;
+      }
       if (moved !== cursor) { cursor = moved; show(); }
     };
     rec.onerror = (event) => {

@@ -37,3 +37,5 @@ use the editor.
 - Use the pure shared chord formatter for saving, extraction and rendering, and keep chord inspection in ChordSheet with bundled diagrams so cached songs and all readers behave consistently without network requests.
 - Songs and artists share one search field: the typed text is checked as an artist name with the strict `sameArtist` rule in parallel with the song search, so a song title never opens an unrelated artist.
 - Voice-following scroll matches browser speech recognition against the lyric words in the pure `src/lib/voice-follow.ts` and moves the page only from that match, so the reader and the show share one tested rule and nothing scrolls on noise.
+- The tuner's pitch detection and note math live in the pure `src/lib/tuner.ts` (YIN on raw microphone samples, no voice filters), and `src/components/Tuner.tsx` only captures audio and draws, so accuracy stays covered by tests.
+- Voice-following is forward-only: `follow` never returns a position before the cursor and compares words by their sound key, because the singer reads the sheet top to bottom.

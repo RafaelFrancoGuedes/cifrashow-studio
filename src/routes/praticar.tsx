@@ -4,12 +4,13 @@ import { AppShell, PageTitle } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { Tuner } from "@/components/Tuner";
 import { ChordPanel } from "@/components/cifra/ChordDiagram";
 import { parseChord } from "@/lib/chords";
 import { click } from "@/lib/audio";
 
 export const Route = createFileRoute("/praticar")({
-  head: () => ({ meta: [{ title: "Praticar — CifraShow" }, { name: "description", content: "Metrônomo e dicionário de acordes." }, { property: "og:title", content: "Praticar — CifraShow" }, { property: "og:description", content: "Metrônomo e dicionário de acordes." }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
+  head: () => ({ meta: [{ title: "Praticar — CifraShow" }, { name: "description", content: "Afinador, metrônomo e dicionário de acordes." }, { property: "og:title", content: "Praticar — CifraShow" }, { property: "og:description", content: "Afinador, metrônomo e dicionário de acordes." }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
   component: Praticar,
 });
 
@@ -19,6 +20,10 @@ function Praticar() {
   return (
     <AppShell>
       <PageTitle>Praticar</PageTitle>
+      <section className="mb-8 rounded-xl border bg-card p-4">
+        <h2 className="mb-3 text-lg font-bold">Afinador</h2>
+        <Tuner />
+      </section>
       <section className="mb-8 rounded-xl border bg-card p-4">
         <h2 className="mb-3 text-lg font-bold">Metrônomo</h2>
         <div className="flex items-center gap-4"><Button onClick={() => setOn(!on)}>{on ? "Parar" : "Iniciar"}</Button><Slider min={40} max={220} value={[bpm]} onValueChange={([v]) => setBpm(v ?? 80)} className="flex-1" /><span className="w-16 font-mono">{bpm} BPM</span></div>

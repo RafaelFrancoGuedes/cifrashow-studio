@@ -23,3 +23,15 @@ export function click(accent: boolean) {
   g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.07);
 }
+/** Reference tone of a string, plucked-like, lasting `seconds`. */
+export function playTone(freq: number, seconds = 3) {
+  ctx ??= new AudioContext();
+  void ctx.resume();
+  const now = ctx.currentTime;
+  [1, 0.45, 0.2, 0.08].forEach((level, i) => {
+    const o = ctx!.createOscillator(); const g = ctx!.createGain();
+    o.type = 'sine'; o.frequency.value = freq * (i + 1);
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.32 * level, now + 0.015); g.gain.exponentialRampToValueAtTime(0.001, now + seconds / (1 + i * 0.5));
+    o.connect(g).connect(ctx!.destination); o.start(now); o.stop(now + seconds);
+  });
+}

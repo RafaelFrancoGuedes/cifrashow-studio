@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseContent } from './chords';
-import { follow, lineAt, lyricWords, spokenWords } from './voice-follow';
+import { follow, lineAt, lyricWords, sameWord, spokenWords } from './voice-follow';
 
 const sheet = ['## VERSO', '[Am]Doente de amor procurei remédio', 'Na vida no[G]turna', 'Com a flor da [F]noite', '[Dm] [G] [C]', '## REFRÃO', 'A dor de amor é com outro amor', 'Que a gente cura'].join('\n');
-const words = lyricWords(parseContent(sheet));
+const blocks = parseContent(sheet);
+const words = lyricWords(blocks);
 const hear = (cursor: number, text: string) => follow(words, cursor, spokenWords(text).slice(-6));
 
 describe('rolagem pela voz', () => {
@@ -31,8 +32,30 @@ describe('rolagem pela voz', () => {
   it('aceita a palavra entendida com uma letra errada', () => {
     expect(hear(3, 'de amor procurey')).toBe(4);
   });
-  it('reencontra o cantor quando ele volta ao começo', () => {
-    expect(hear(18, 'doente de amor procurei remédio')).toBe(5);
+  it('lê só de cima para baixo: nunca volta para um trecho anterior', () => {
+    expect(hear(18, 'doente de amor procurei remédio')).toBe(18);
+    expect(hear(8, 'doente de amor')).toBe(8);
+  });
+  it('acompanha quando o cantor pula para um trecho abaixo', () => {
+    expect(hear(0, 'a dor de amor é com outro amor')).toBe(21);
+  });
+  it('entende a frase mesmo com uma palavra perdida ou sobrando', () => {
+    expect(hear(0, 'doente amor procurei')).toBe(4);
+    expect(hear(0, 'doente de um amor procurei')).toBe(4);
+  });
+  it('compara as palavras pelo som, como são cantadas', () => {
+    expect(sameWord('cantar', 'canta')).toBe(true);
+    expect(sameWord('voce', 'vose')).toBe(true);
+    expect(sameWord('falou', 'falo')).toBe(true);
+    expect(sameWord('amor', 'dor')).toBe(false);
+    expect(hear(5, 'na vida nuturna')).toBe(8);
+  });
+  it('uma palavra ainda pela metade não trava o que já foi entendido', () => {
+    expect(hear(3, 'de amor procurei re')).toBe(4);
+  });
+  it('leva o solo ao meio da tela antes da próxima estrofe', () => {
+    expect(lineAt(words, 13, blocks)).toBe(4);
+    expect(lineAt(words, 14, blocks)).toBe(6);
   });
   it('sem nada cantado não há linha para centralizar', () => {
     expect(lineAt(words, 0)).toBeNull();
