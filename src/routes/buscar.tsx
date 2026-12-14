@@ -3,7 +3,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, Link2, ClipboardPaste, Download, ExternalLink, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe } from 'lucide-react';
+import { Search, Link2, ClipboardPaste, Download, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, PageTitle } from '@/components/AppShell';
 import { useAccount } from '@/components/AccountSync';
@@ -184,9 +184,11 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
       const job = byKey.get(r.key); const songId = r.saved?.id ?? job?.songId;
       return <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
         <input type="checkbox" aria-label={`Selecionar ${r.title}`} className="size-5 accent-primary disabled:opacity-30" disabled={!!r.saved} checked={selected.has(r.key)} onChange={(e) => toggle(r.key, e.target.checked)} />
-        <div className="min-w-0"><p className="truncate font-semibold"><span className="mr-2 font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{r.title}</p>
+        <div className="min-w-0"><p className="truncate font-semibold"><span className="mr-2 font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>{songId
+          ? <Link to="/cifra/$id" params={{ id: songId }} className="hover:underline">{r.title}</Link>
+          : <Link to="/ver" search={preview(r)} className="hover:underline">{r.title}</Link>}</p>
           <p className="truncate text-xs text-muted-foreground">{[showArtist && r.artist, ...(r.catalogId ? [] : [...new Set(r.sources.map(siteName))])].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
-        <RowAction job={job} songId={songId} onDownload={() => download([r])} source={r.sources[0]} title={r.title} />
+        <RowAction job={job} songId={songId} onDownload={() => download([r])} view={preview(r)} title={r.title} />
       </li>;
     })}</ul>
     {list.length > limit && <Button variant="ghost" className="mt-2 w-full" onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({list.length - limit})</Button>}
@@ -194,11 +196,13 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
     {chosen.length > 0 && <div className={cn("sticky z-30 mt-4 flex items-center justify-between gap-3 rounded-2xl border bg-card p-3 shadow-[var(--shadow-soft)]", jobs.length ? "bottom-40 md:bottom-28" : "bottom-20 md:bottom-4")}><span className="text-sm font-semibold">{chosen.length} selecionada{chosen.length === 1 ? '' : 's'}</span><Button onClick={() => download(chosen)}><Download />Baixar selecionadas</Button></div>}
   </div>;
 }
-function RowAction({ job, songId, onDownload, source, title }: { job: Job | undefined; songId: string | undefined; onDownload: () => void; source: string | undefined; title: string }) {
+/** Where a found song opens to be read before it is downloaded. */
+const preview = (r: ImportItem) => ({ acervo: r.catalogId ?? '', url: r.sources[0] ?? '', titulo: r.title, artista: r.artist });
+function RowAction({ job, songId, onDownload, view, title }: { job: Job | undefined; songId: string | undefined; onDownload: () => void; view: ReturnType<typeof preview>; title: string }) {
   if (songId && job?.status !== 'importing') return <Button asChild size="sm" variant="ghost" className="text-section"><Link to="/cifra/$id" params={{ id: songId }} aria-label={`Abrir ${title}`}><Check />Abrir</Link></Button>;
   if (job?.status === 'waiting') return <span className="px-2 text-xs text-muted-foreground">Na fila</span>;
   if (job?.status === 'importing') return <span className="flex items-center gap-1 px-2 text-xs text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Baixando</span>;
-  return <div className="flex items-center">{source && <Button asChild size="icon" variant="ghost" className="hidden sm:inline-flex"><a href={source} target="_blank" rel="noreferrer" aria-label={`Ver ${title} no site`}><ExternalLink /></a></Button>}<Button size="sm" variant={job?.status === 'error' ? 'outline' : 'secondary'} onClick={onDownload} aria-label={`Baixar ${title}`}>{job?.status === 'error' ? <RotateCcw /> : <Download />}<span className="hidden sm:inline">{job?.status === 'error' ? 'Tentar de novo' : 'Baixar'}</span></Button></div>;
+  return <div className="flex items-center"><Button asChild size="icon" variant="ghost"><Link to="/ver" search={view} aria-label={`Ver cifra de ${title}`}><Eye /></Link></Button><Button size="sm" variant={job?.status === 'error' ? 'outline' : 'secondary'} onClick={onDownload} aria-label={`Baixar ${title}`}>{job?.status === 'error' ? <RotateCcw /> : <Download />}<span className="hidden sm:inline">{job?.status === 'error' ? 'Tentar de novo' : 'Baixar'}</span></Button></div>;
 }
 
 function LinkImport({ extract, disabled }: { extract: Extract; disabled: boolean }) {

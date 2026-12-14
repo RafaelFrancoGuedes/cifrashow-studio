@@ -36,8 +36,24 @@ describe('rolagem pela voz', () => {
     expect(hear(18, 'doente de amor procurei remédio')).toBe(18);
     expect(hear(8, 'doente de amor')).toBe(8);
   });
-  it('acompanha quando o cantor pula para um trecho abaixo', () => {
-    expect(hear(0, 'a dor de amor é com outro amor')).toBe(21);
+  it('a próxima frase é sempre a linha de baixo: não pula blocos', () => {
+    expect(hear(0, 'a dor de amor é com outro amor')).toBe(0);
+    expect(hear(5, 'que a gente cura')).toBe(5);
+  });
+  it('um refrão repetido mais abaixo não puxa a tela para lá', () => {
+    const song = lyricWords(parseContent(['Canta coração segue a canção', 'Luz da manhã me leva além', 'Quando o sol vem me encontrar', 'Abro a janela e deixo entrar', 'Toda esperança que ele traz', 'Canta coração segue a canção', 'Luz da manhã me leva além'].join('\n')));
+    const at = follow(song, 5, spokenWords('canta coração segue a canção luz da manhã'));
+    expect(at).toBe(8);
+    expect(lineAt(song, at)).toBe(1);
+  });
+  it('segue para a linha de baixo com poucas palavras', () => {
+    expect(hear(5, 'na vida')).toBe(7);
+    expect(lineAt(words, 8)).toBe(3);
+  });
+  it('retoma quando uma linha não foi ouvida, sem ir além das linhas seguintes', () => {
+    expect(hear(5, 'com a flor da noite')).toBe(13);
+    expect(hear(0, 'com a flor da noite')).toBe(13);
+    expect(hear(0, 'que a gente cura')).toBe(0);
   });
   it('entende a frase mesmo com uma palavra perdida ou sobrando', () => {
     expect(hear(0, 'doente amor procurei')).toBe(4);
