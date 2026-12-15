@@ -87,9 +87,12 @@ function reach(words: LyricWord[], cursor: number, ahead: number): number {
 function locate(words: LyricWord[], cursor: number, heard: Heard[]): number {
   if (!heard.length) return cursor;
   // The next line to be sung is the one below: it is followed on little evidence. The two lines after it are reached
-  // only when a line was not heard, on a longer run of matching words. Nothing further down is ever considered,
-  // so a chorus written again later or a similar verse never makes the page skip a part.
-  const tiers = [{ ahead: 1, need: 1.5, count: 2 }, { ahead: 2, need: 2, count: 3 }, { ahead: 3, need: 3, count: 4 }];
+  // when a line was not heard, on a longer run of matching words. Further down is a rescue for when the listener fell
+  // behind: only a clearly sung phrase gets there, the nearer the easier, so the page never stays stuck mid-song.
+  const tiers = [
+    { ahead: 1, need: 1.5, count: 2 }, { ahead: 2, need: 2, count: 3 }, { ahead: 3, need: 3, count: 4 },
+    { ahead: 8, need: 3, count: 4 }, { ahead: Infinity, need: 4, count: 5 },
+  ];
   // Words that fit better a passage already sung are an echo of it, not a step ahead.
   let sung = 0;
   for (let p = Math.max(1, cursor - 80); p < cursor; p++) sung = Math.max(sung, score(words, p, heard).weight);
@@ -100,7 +103,9 @@ function locate(words: LyricWord[], cursor: number, heard: Heard[]): number {
     for (let p = from; p <= to; p++) {
       const s = score(words, p, heard); const step = p - cursor;
       const ok = (s.count >= tier.count && s.weight >= tier.need) || (tier.ahead === 1 && s.count === 1 && s.weight >= 1 && step >= 1 && step <= 2);
-      if (ok && s.weight >= sung && s.weight > top) { top = s.weight; best = p; }
+      // Beyond the line below, the phrase must fit there better than anything already sung: a chorus written again later is not reached by its echo.
+      const fresh = tier.ahead === 1 ? s.weight >= sung : s.weight > sung;
+      if (ok && fresh && s.weight > top) { top = s.weight; best = p; }
     }
     if (best >= 0) return best;
     from = to + 1;
@@ -111,13 +116,18 @@ function locate(words: LyricWord[], cursor: number, heard: Heard[]): number {
 
 /**
  * Where the singer is after hearing `heard` (the latest recognized words), given `cursor` lyric words already sung.
- * The lyrics are read top to bottom, line after line: the position never goes back, never skips a part, and moves
- * only on words that match the lyrics, so noise, talk and instruments leave it where it is. A half-heard last word is ignored until it is whole.
+ * The lyrics are read top to bottom: the position never goes back, prefers the line below, and moves only on words
+ * that match the lyrics, so noise, talk and instruments leave it where it is. Up to two trailing words that fit
+ * nowhere (a half-heard word, a breath or a strum taken for a word) are set aside so they do not hold the phrase back.
  */
 export function follow(words: LyricWord[], cursor: number, heard: string[]): number {
   if (!heard.length || !words.length) return cursor;
   const list = heard.map((word) => ({ word, key: soundKey(word) }));
-  return Math.max(cursor, locate(words, cursor, list), locate(words, cursor, list.slice(0, -1)));
+  for (let drop = 0; drop <= 2 && drop < list.length; drop++) {
+    const at = locate(words, cursor, drop ? list.slice(0, -drop) : list);
+    if (at > cursor) return at;
+  }
+  return cursor;
 }
 
 /**
