@@ -43,6 +43,13 @@
       "when": 1796934501382,
       "tag": "0005_catalog_genre_index",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797380885405,
+      "tag": "0006_band_live_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      band_sessions: {
+        Row: {
+          code: string
+          created_at: string
+          ended: boolean
+          expires_at: string
+          id: string
+          invite_token: string
+          leader_id: string
+          leader_name: string
+          revision: number
+          state: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string
+          created_at?: string
+          ended?: boolean
+          expires_at?: string
+          id?: string
+          invite_token?: string
+          leader_id: string
+          leader_name: string
+          revision?: number
+          state?: NonNullable<Json>
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          ended?: boolean
+          expires_at?: string
+          id?: string
+          invite_token?: string
+          leader_id?: string
+          leader_name?: string
+          revision?: number
+          state?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       catalog_songs: {
         Row: {
           artist: string
@@ -127,6 +167,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      band_can_listen: { Args: { topic: string }; Returns: boolean }
+      band_snapshot: {
+        Args: { session_code: string; token: string }
+        Returns: Json
+      }
       search_catalog_artists: {
         Args: { max_rows?: number; words: string[] }
         Returns: {

@@ -15,6 +15,7 @@ import { Route as ContaRouteImport } from './routes/conta'
 import { Route as PraticarRouteImport } from './routes/praticar'
 import { Route as SetlistsRouteImport } from './routes/setlists'
 import { Route as VerRouteImport } from './routes/ver'
+import { Route as BandaRouteImport } from './routes/banda.'
 import { Route as CifraIdRouteImport } from './routes/cifra.$id'
 import { Route as EditarIdRouteImport } from './routes/editar.$id'
 import { Route as SetlistIdRouteImport } from './routes/setlist.$id'
@@ -50,6 +51,11 @@ const VerRoute = VerRouteImport.update({
   path: '/ver',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BandaRoute = BandaRouteImport.update({
+  id: '/banda/',
+  path: '/banda/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CifraIdRoute = CifraIdRouteImport.update({
   id: '/cifra/$id',
   path: '/cifra/$id',
@@ -78,6 +84,7 @@ export interface FileRoutesByFullPath {
   '/praticar': typeof PraticarRoute
   '/setlists': typeof SetlistsRoute
   '/ver': typeof VerRoute
+  '/banda/': typeof BandaRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
   '/setlist/$id': typeof SetlistIdRoute
@@ -90,6 +97,7 @@ export interface FileRoutesByTo {
   '/praticar': typeof PraticarRoute
   '/setlists': typeof SetlistsRoute
   '/ver': typeof VerRoute
+  '/banda': typeof BandaRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
   '/setlist/$id': typeof SetlistIdRoute
@@ -103,6 +111,7 @@ export interface FileRoutesById {
   '/praticar': typeof PraticarRoute
   '/setlists': typeof SetlistsRoute
   '/ver': typeof VerRoute
+  '/banda/': typeof BandaRoute
   '/cifra/$id': typeof CifraIdRoute
   '/editar/$id': typeof EditarIdRoute
   '/setlist/$id': typeof SetlistIdRoute
@@ -117,6 +126,7 @@ export interface FileRouteTypes {
     | '/praticar'
     | '/setlists'
     | '/ver'
+    | '/banda/'
     | '/cifra/$id'
     | '/editar/$id'
     | '/setlist/$id'
@@ -129,6 +139,7 @@ export interface FileRouteTypes {
     | '/praticar'
     | '/setlists'
     | '/ver'
+    | '/banda'
     | '/cifra/$id'
     | '/editar/$id'
     | '/setlist/$id'
@@ -141,6 +152,7 @@ export interface FileRouteTypes {
     | '/praticar'
     | '/setlists'
     | '/ver'
+    | '/banda/'
     | '/cifra/$id'
     | '/editar/$id'
     | '/setlist/$id'
@@ -154,6 +166,7 @@ export interface RootRouteChildren {
   PraticarRoute: typeof PraticarRoute
   SetlistsRoute: typeof SetlistsRoute
   VerRoute: typeof VerRoute
+  BandaRoute: typeof BandaRoute
   CifraIdRoute: typeof CifraIdRoute
   EditarIdRoute: typeof EditarIdRoute
   SetlistIdRoute: typeof SetlistIdRoute
@@ -204,6 +217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/banda/': {
+      id: '/banda/'
+      path: '/banda'
+      fullPath: '/banda/'
+      preLoaderRoute: typeof BandaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cifra/$id': {
       id: '/cifra/$id'
       path: '/cifra/$id'
@@ -242,6 +262,7 @@ const rootRouteChildren: RootRouteChildren = {
   PraticarRoute: PraticarRoute,
   SetlistsRoute: SetlistsRoute,
   VerRoute: VerRoute,
+  BandaRoute: BandaRoute,
   CifraIdRoute: CifraIdRoute,
   EditarIdRoute: EditarIdRoute,
   SetlistIdRoute: SetlistIdRoute,
