@@ -10,3 +10,8 @@ describe('sessão de banda', () => {
   it('encerrar chega ao convidado', () => { const s = snapshot(); expect(applyBandPacket(s, { revision: 5, ended: true, state: s.state }).ended).toBe(true); });
   it('só código curto não basta para ler uma sessão privada', () => { expect(invitationSchema.safeParse({ code: 'ABC123', token: '' }).success).toBe(false); expect(invitationSchema.safeParse({ code: 'ABC123', token: 'a'.repeat(32) }).success).toBe(true); });
 });
+it('atualização de posição conserva a cifra já recebida', () => {
+  const s = snapshot(); const { song: _, ...state } = s.state;
+  const next = applyBandPacket(s, { revision: 5, ended: false, state: { ...state, anchor: { line: 12, offset: 0.5, progress: 0.8 } } });
+  expect(next.state.song.content).toBe('[C]Uma canção'); expect(next.state.anchor.line).toBe(12);
+});

@@ -10,6 +10,8 @@ import { transposeChord } from '@/lib/chords';
 import { sheetFor, stageIndex } from '@/lib/music-rules';
 import { useAutoScroll, usePageSwipe, useVoiceFollow, useWakeLock } from '@/lib/performance';
 import { voiceStopMessage } from '@/lib/voice-follow';
+import { BandControl, useBandLeader } from '@/components/BandSession';
+import { initialBandState } from '@/lib/band-session';
 import { toast } from 'sonner';
 export const Route = createFileRoute('/show/$id')({ head: () => ({ meta: [{ title: 'Modo Show — CifraShow' }, { name: 'description', content: 'Tela cheia para tocar o repertório em sequência.' }, { property: 'og:title', content: 'Modo Show — CifraShow' }, { property: 'og:description', content: 'Cifras grandes, rolagem e controles para palco.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Show });
 function Show() {
@@ -19,6 +21,10 @@ function Show() {
   const [i, setI] = useState(0); const [playing, setPlaying] = useState(false); const [voice, setVoice] = useState(false); const [picker, setPicker] = useState(false); const [manual, setManual] = useState<number | null>(null); const [clock, setClock] = useState(''); const [hint, setHint] = useState(false);
   const fitted = useRef(Math.max(22, fontSize + 5)); const page = useRef<HTMLElement>(null);
   const song = songs[i];
+  const repertoires = useStore((s) => s.setlists);
+  const bandState = useMemo(() => song ? { ...initialBandState(song, list?.name ?? "Show", songs, i, flats), playing, voice } : null, [song, list?.name, songs, i, flats, playing, voice]);
+  useBandLeader(bandState);
+  useEffect(() => { setI(0); setPlaying(false); }, [id]);
   useWakeLock(true);
   const go = (d: number) => { setPlaying(false); setI((x) => stageIndex(x, d, songs.length)); window.scrollTo({ top: 0 }); };
   // At the end the song stays on screen: the next one comes only when the musician turns the page.
@@ -36,6 +42,7 @@ function Show() {
   const patch = (p: Partial<Song>) => actions.patchSong(song.id, p);
   const previous = songs[i - 1];
   return <div className="relative min-h-screen overflow-x-clip bg-background pb-44 text-foreground"><header className="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/95 px-3 py-2 backdrop-blur"><Button variant="ghost" size="icon" aria-label="Sair do show" onClick={() => { if (confirm('Sair do Modo Show?')) void nav({ to: '/setlist/$id', params: { id } }); }}><X /></Button><div className="min-w-0 flex-1"><p className="text-xs font-bold text-muted-foreground">MÚSICA {i + 1} DE {songs.length} · {clock}</p><h1 className="truncate text-xl font-extrabold">{song.title}</h1></div><span className="font-mono text-lg font-bold text-chord">{transposeChord(song.key, song.transpose, flats)}</span><Button size="icon" variant="ghost" aria-label="Lista do show" onClick={() => setPicker(true)}><ListMusic /></Button></header>
+    {bandState && <BandControl state={bandState} />}
     {following && <div aria-hidden className="pointer-events-none fixed right-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 text-right opacity-[var(--turn-next,0)]"><p className="text-xs font-bold text-muted-foreground">Próxima</p><p className="truncate text-lg font-extrabold">{following.title}</p></div>}
     {previous && <div aria-hidden className="pointer-events-none fixed left-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 opacity-[var(--turn-prev,0)]"><p className="text-xs font-bold text-muted-foreground">Anterior</p><p className="truncate text-lg font-extrabold">{previous.title}</p></div>}
     <main ref={page} data-testid="show-page" className="w-full touch-pan-y select-none px-4 py-4 will-change-transform sm:px-8"><p className="mb-4 text-muted-foreground">{song.artist}{song.capo ? ` · Capo ${song.capo}` : ''}</p><ChordSheet content={content} fontSize={manual ?? fitted.current} {...(manual === null ? { fit: { min: 15, max: 44, reserve: 210 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} /></main>
@@ -58,6 +65,6 @@ function Show() {
       <Button size="icon" className="size-10 sm:size-12" variant="secondary" aria-label="Próxima" onClick={() => go(1)} disabled={i === songs.length - 1}><ChevronRight /></Button>
       </div>
     </nav>
-    <Drawer open={picker} onOpenChange={setPicker}><DrawerContent><DrawerHeader><DrawerTitle>Ir para música</DrawerTitle></DrawerHeader><div className="max-h-[60vh] overflow-auto px-4 pb-8">{songs.map((s, n) => <button key={s.id} className="flex min-h-14 w-full items-center gap-3 border-b text-left" onClick={() => { setI(n); setPicker(false); setPlaying(false); window.scrollTo({ top: 0 }); }}><b className="w-8 font-mono">{n + 1}</b>{s.title}</button>)}</div></DrawerContent></Drawer>
+    <Drawer open={picker} onOpenChange={setPicker}><DrawerContent><DrawerHeader><DrawerTitle>Ir para música</DrawerTitle></DrawerHeader><div className="max-h-[60vh] overflow-auto px-4 pb-8"><h2 className="py-2 font-bold">{list.name}</h2>{songs.map((s, n) => <button key={s.id} className="flex min-h-14 w-full items-center gap-3 border-b text-left" onClick={() => { setI(n); setPicker(false); setPlaying(false); window.scrollTo({ top: 0 }); }}><b className="w-8 font-mono">{n + 1}</b>{s.title}</button>)}<h2 className="pb-2 pt-6 font-bold">Trocar repertório</h2>{repertoires.filter((r) => r.id !== id && r.songIds.length > 0).map((r) => <Link key={r.id} to="/show/$id" params={{ id: r.id }} className="flex min-h-14 items-center gap-3 border-b font-semibold" onClick={() => { setI(0); setPicker(false); setPlaying(false); window.scrollTo({ top: 0 }); }}><ListMusic />{r.name}</Link>)}</div></DrawerContent></Drawer>
   </div>;
 }

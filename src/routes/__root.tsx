@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ThemeSync } from "@/components/AppShell";
+import { BandProvider } from "@/components/BandSession";
 import { AccountSync } from "@/components/AccountSync";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -84,6 +85,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#6045da" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "CifraShow" },
       { title: "CifraShow — Cifras limpas e editáveis" },
       { name: "description", content: "Cifras limpas, transposição, diagramas de acordes, setlists e Modo Show." },
       { property: "og:title", content: "CifraShow" },
@@ -97,7 +101,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=JetBrains+Mono:wght@400;700&family=Manrope:wght@400;600;700;800&display=swap" },
@@ -130,9 +136,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AccountSync>
+      <BandProvider>
       <ThemeSync />
       <Outlet />
       <Toaster position="top-center" />
+      </BandProvider>
       </AccountSync>
     </QueryClientProvider>
   );

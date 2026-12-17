@@ -16,7 +16,7 @@ import { transposeChord } from '@/lib/chords';
 import { supabase } from '@/integrations/supabase/client';
 
 const options = (code: string, token: string) => queryOptions({ queryKey: ['band-guest', code, token], queryFn: async () => invitationSchema.safeParse({ code, token }).success ? getBandSession({ data: { code, token } }) : null, staleTime: 0, retry: 1 });
-export const Route = createFileRoute('/banda/')({
+export const Route = createFileRoute('/banda/$codigo')({
   validateSearch: (raw: Record<string, unknown>): { convite?: string } => typeof raw['convite'] === 'string' ? { convite: raw['convite'] } : {},
   loaderDeps: ({ search }) => ({ token: search.convite ?? '' }),
   loader: ({ context, params, deps }) => context.queryClient.ensureQueryData(options(params.codigo.toUpperCase(), deps.token)),
@@ -58,7 +58,7 @@ function Following({ session, initial, name }: { session: BandSession; initial: 
     window.addEventListener('online', refresh); document.addEventListener('visibilitychange', visible); void refresh();
     return () => { dead = true; clearInterval(timer); clearInterval(check); window.removeEventListener('online', refresh); document.removeEventListener('visibilitychange', visible); void supabase.removeChannel(channel); client.removeQueries({ queryKey: ['band-guest', session.code, session.token] }); };
   }, [session.id, session.token, client]);
-  const content = sheetFor(snapshot.state.song, snapshot.state.flats);
+  const content = sheetFor({ ...snapshot.state.song, level: snapshot.state.song.level ?? 'original' }, snapshot.state.flats);
   const anchor = useRef(snapshot.state.anchor); anchor.current = snapshot.state.anchor;
   useEffect(() => {
     let raf = requestAnimationFrame(() => placeBandAnchor(anchor.current));

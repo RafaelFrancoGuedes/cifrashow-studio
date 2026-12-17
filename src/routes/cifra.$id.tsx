@@ -12,6 +12,8 @@ import { transposeChord } from "@/lib/chords";
 import { sheetFor } from "@/lib/music-rules";
 import { useAutoScroll, useVoiceFollow, useWakeLock } from "@/lib/performance";
 import { voiceStopMessage } from "@/lib/voice-follow";
+import { BandControl, useBandLeader } from "@/components/BandSession";
+import { initialBandState } from "@/lib/band-session";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/cifra/$id")({
@@ -42,6 +44,9 @@ function CifraPage() {
   const content = useMemo(() => (song ? sheetFor(song, flats) : ""), [song, flats]);
   useVoiceFollow(voice && !!song, content, id, (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
 
+  const bandState = useMemo(() => song ? { ...initialBandState(song, "Música avulsa", [song], 0, flats), playing, voice } : null, [song, flats, playing, voice]);
+  useBandLeader(bandState);
+
   if (!song) return (
     <div className="grid min-h-screen place-items-center p-6 text-center">
       <div><p className="mb-4 text-muted-foreground">Cifra não encontrada.</p><Button asChild><Link to="/">Voltar à biblioteca</Link></Button></div>
@@ -64,6 +69,8 @@ function CifraPage() {
         <Button size="icon" variant="ghost" className="shrink-0" onClick={() => p({ favorite: !song.favorite })} aria-label="Favoritar"><Heart className={cn(song.favorite && "fill-primary text-primary")} /></Button>
         <Button size="icon" variant="ghost" className="shrink-0" asChild><Link to="/editar/$id" params={{ id: song.id }} aria-label="Editar"><Pencil /></Link></Button>
       </header>
+
+      {bandState && <BandControl state={bandState} />}
 
       {bars && (
         <div className="space-y-3 border-b bg-surface px-4 py-3 text-sm">
