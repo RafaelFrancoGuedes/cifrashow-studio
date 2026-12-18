@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { artistKey, sameArtist } from './catalog';
 import { searchWords, type SharedArtist, type SharedHit } from './shared-catalog';
 import { shareToCatalog } from './shared-catalog.server';
+import { parseAudioLink } from './audio-support';
 
 /**
  * The shared catalog, always asked first: songs whose title or artist contains the typed words (partial words and close
@@ -33,7 +34,7 @@ export const searchShared = createServerFn({ method: 'POST' }).middleware([requi
 
 /** Shares a clean sheet with every user; only its first contributor can replace it with an edited version. */
 export const shareSong = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ title: z.string().trim().min(1).max(300), artist: z.string().max(300), key: z.string().max(12), capo: z.number().int().min(0).max(12), bpm: z.number().int().min(0).max(400), content: z.string().min(1).max(60000), sourceUrl: z.string().url().max(2000).optional() }))
+  .inputValidator(z.object({ title: z.string().trim().min(1).max(300), artist: z.string().max(300), key: z.string().max(12), capo: z.number().int().min(0).max(12), bpm: z.number().int().min(0).max(400), content: z.string().min(1).max(60000), sourceUrl: z.string().url().max(2000).optional(), audioUrl: z.string().trim().max(2000).refine((value) => !!parseAudioLink(value), 'Use um link HTTPS do YouTube ou direto para um arquivo de áudio.').optional() }))
   .handler(async ({ data, context }) => {
     try { return { catalogId: await shareToCatalog(data, context.userId) }; }
     catch (e) { console.error('Acervo:', e instanceof Error ? e.message : 'erro'); return { catalogId: null }; }

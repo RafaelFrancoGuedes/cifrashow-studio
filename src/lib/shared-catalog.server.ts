@@ -1,9 +1,10 @@
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { formatChordContent } from './chord-format';
 import { catalogKeys, hasChords } from './shared-catalog';
+import { parseAudioLink } from './audio-support';
 
-export type SharedSong = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl?: string | undefined };
-const COLUMNS = 'id,title,artist,key,capo,bpm,content,source_url,contributed_by,downloads';
+export type SharedSong = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl?: string | undefined; audioUrl?: string | undefined };
+const COLUMNS = 'id,title,artist,key,capo,bpm,content,source_url,contributed_by,downloads,audio_url,playback_path,playback_name,playback_size';
 
 /** Catalog entry by id, by title and artist, or by the page it was imported from. */
 export async function findShared(target: { catalogId?: string | undefined; title?: string | undefined; artist?: string | undefined; url?: string | undefined }) {
@@ -16,7 +17,7 @@ export async function findShared(target: { catalogId?: string | undefined; title
   if (error) throw error;
   if (!data) return null;
   await supabaseAdmin.from('catalog_songs').update({ downloads: data.downloads + 1 }).eq('id', data.id);
-  return { catalogId: data.id, title: data.title, artist: data.artist, key: data.key, capo: data.capo, bpm: data.bpm, content: data.content, sourceUrl: data.source_url ?? '' };
+  return { catalogId: data.id, title: data.title, artist: data.artist, key: data.key, capo: data.capo, bpm: data.bpm, content: data.content, sourceUrl: data.source_url ?? '', audioUrl: data.audio_url ?? '', audioPath: data.playback_path ?? '', audioName: data.playback_name ?? '', audioSize: data.playback_size ?? 0 };
 }
 
 /**
@@ -27,8 +28,9 @@ export async function shareToCatalog(song: SharedSong, userId: string): Promise<
   const content = formatChordContent(song.content);
   if (!song.title.trim() || !hasChords(content)) return null;
   const keys = catalogKeys(song.title, song.artist);
-  const fields = { title: song.title.trim(), artist: song.artist.trim(), key: song.key.slice(0, 12), capo: Math.round(song.capo) || 0, bpm: Math.round(song.bpm) || 0, content, ...(song.sourceUrl ? { source_url: song.sourceUrl } : {}) };
-  const { data: existing, error } = await supabaseAdmin.from('catalog_songs').select('id,contributed_by,content').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
+  const audioUrl = song.audioUrl && parseAudioLink(song.audioUrl) ? song.audioUrl : '';
+  const fields = { title: song.title.trim(), artist: song.artist.trim(), key: song.key.slice(0, 12), capo: Math.round(song.capo) || 0, bpm: Math.round(song.bpm) || 0, content, ...(song.sourceUrl ? { source_url: song.sourceUrl } : {}), ...(audioUrl ? { audio_url: audioUrl } : {}) };
+  const { data: existing, error } = await supabaseAdmin.from('catalog_songs').select('id,contributed_by,content,audio_url').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
   if (error) throw error;
   if (!existing) {
         const { data: same } = await supabaseAdmin.from('catalog_songs').select('genre').eq('artist_key', keys.artist_key).not('genre', 'is', null).limit(1).maybeSingle();
@@ -38,8 +40,11 @@ export async function shareToCatalog(song: SharedSong, userId: string): Promise<
     const again = await supabaseAdmin.from('catalog_songs').select('id').eq('title_key', keys.title_key).eq('artist_key', keys.artist_key).maybeSingle();
     return again.data?.id ?? null;
   }
-  if (existing.contributed_by === userId && existing.content !== content) {
-    const updated = await supabaseAdmin.from('catalog_songs').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', existing.id).eq('contributed_by', userId);
+  const ownsSheet = existing.contributed_by === userId && existing.content !== content;
+  const fillsAudio = !!audioUrl && !existing.audio_url;
+  // Any contributor may fill an empty audio link; an existing link is never overwritten.
+  if (ownsSheet || fillsAudio) {
+    const updated = await supabaseAdmin.from('catalog_songs').update({ ...(ownsSheet ? fields : {}), ...(fillsAudio ? { audio_url: audioUrl } : {}), updated_at: new Date().toISOString() }).eq('id', existing.id);
     if (updated.error) throw updated.error;
   }
   return existing.id;

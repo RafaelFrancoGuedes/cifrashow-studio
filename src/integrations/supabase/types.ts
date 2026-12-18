@@ -58,6 +58,7 @@ export type Database = {
         Row: {
           artist: string
           artist_key: string
+          audio_url: string | null
           bpm: number
           capo: number
           content: string
@@ -67,6 +68,10 @@ export type Database = {
           genre: string | null
           id: string
           key: string
+          playback_contributed_by: string | null
+          playback_name: string | null
+          playback_path: string | null
+          playback_size: number | null
           search_key: string
           source_url: string | null
           title: string
@@ -77,6 +82,7 @@ export type Database = {
         Insert: {
           artist?: string
           artist_key?: string
+          audio_url?: string | null
           bpm?: number
           capo?: number
           content: string
@@ -86,6 +92,10 @@ export type Database = {
           genre?: string | null
           id?: string
           key?: string
+          playback_contributed_by?: string | null
+          playback_name?: string | null
+          playback_path?: string | null
+          playback_size?: number | null
           search_key?: string
           source_url?: string | null
           title: string
@@ -95,6 +105,7 @@ export type Database = {
         Update: {
           artist?: string
           artist_key?: string
+          audio_url?: string | null
           bpm?: number
           capo?: number
           content?: string
@@ -104,6 +115,10 @@ export type Database = {
           genre?: string | null
           id?: string
           key?: string
+          playback_contributed_by?: string | null
+          playback_name?: string | null
+          playback_path?: string | null
+          playback_size?: number | null
           search_key?: string
           source_url?: string | null
           title?: string

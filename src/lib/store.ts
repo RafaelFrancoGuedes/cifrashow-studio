@@ -12,6 +12,15 @@ export type Song = {
   level?: SimplifyLevel;
   /** Entry of the shared catalog this song came from or was shared to. */
   catalogId?: string;
+  /** Shared YouTube page or direct HTTPS audio link. */
+  audioUrl?: string;
+  /** First community playback attached to the catalog entry; cached on this device after the first play. */
+  audioPath?: string;
+  audioName?: string;
+  audioSize?: number;
+  /** Metadata for the personal alternate file; its audio bytes stay only in this device's blob store. */
+  localAudioName?: string;
+  localAudioSize?: number;
 };
 export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; updatedAt: number };
 export type Theme = "claro" | "escuro" | "palco";

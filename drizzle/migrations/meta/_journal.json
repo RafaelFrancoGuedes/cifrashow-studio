@@ -57,6 +57,13 @@
       "when": 1797466349722,
       "tag": "0007_band_trigger_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797591123074,
+      "tag": "0008_catalog_audio_support",
+      "breakpoints": true
     }
   ]
 }
