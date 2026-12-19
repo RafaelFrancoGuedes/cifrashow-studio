@@ -35,3 +35,13 @@ it('formata o tempo do player sem valores inválidos', () => {
   expect(formatAudioTime(83.8)).toBe('1:23');
   expect(formatAudioTime(Number.NaN)).toBe('0:00');
 });
+
+import { withoutAudio, audioFilesOf } from './audio-support';
+describe('removing audio from a song', () => {
+  it('drops every audio field and keeps the rest', () => {
+    const song = { id: 'a', title: 'T', audioUrl: 'https://youtu.be/abcdefgh', audioPath: 'u/c/f.mp3', audioName: 'f.mp3', audioSize: 10, localAudioName: 'meu.mp3', localAudioSize: 20 };
+    expect(withoutAudio(song)).toEqual({ id: 'a', title: 'T' });
+    expect(audioFilesOf(song)).toEqual({ audioPath: 'u/c/f.mp3', audioName: 'f.mp3', audioSize: 10, localAudioName: 'meu.mp3', localAudioSize: 20 });
+    expect(audioFilesOf({ audioPath: '', audioName: '' })).toEqual({});
+  });
+});

@@ -150,6 +150,11 @@ export const actions = {
     const st = load();
     set({ ...st, songs: st.songs.map((x) => (x.id === id ? { ...x, ...p } : x)) });
   },
+  /** Swaps a saved song as it is, so fields can also be removed; the sheet is not reformatted. */
+  replaceSong(s: Song) {
+    const st = load();
+    set({ ...st, songs: st.songs.map((x) => (x.id === s.id ? s : x)) });
+  },
   deleteSong(id: string) {
     const st = load();
     set({ ...st, songs: st.songs.filter((x) => x.id !== id), setlists: st.setlists.map((l) => ({ ...l, songIds: l.songIds.filter((i) => i !== id) })) });

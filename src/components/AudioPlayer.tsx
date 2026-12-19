@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { ChevronDown, ChevronUp, LoaderCircle, Pause, Play, RotateCcw, X } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from './ui/button';
 import { resolveAudioFile } from '@/lib/audio-files';
 import { formatAudioTime, hasAudioSupport, parseAudioLink } from '@/lib/audio-support';

@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ChordSheet } from "@/components/cifra/ChordSheet";
-import { actions, newSong, useStore, type Song } from "@/lib/store";
+import { actions, newSong, storage, useStore, type Song } from "@/lib/store";
+import { AudioSupportEditor } from "@/components/AudioSupportEditor";
+import { audioFilesOf, parseAudioLink, withoutAudio, type AudioFilesInfo } from "@/lib/audio-support";
 import { detectKey } from "@/lib/chords";
 import { formatChordContent } from '@/lib/chord-format';
 import { useShareSong } from "@/hooks/use-share-song";
@@ -31,7 +33,12 @@ function Editor() {
   return <EditorForm key={existing?.id ?? "nova"} initial={existing ?? newSong()} fontSize={fontSize} />;
 }
 
-function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) {
+function EditorForm({ initial: first, fontSize }: { initial: Song; fontSize: number }) {
+  // A new song keeps the id it was opened with, even when the library changes while it is edited.
+  const [initial] = useState(first);
+  const [link, setLink] = useState(initial.audioUrl ?? "");
+  const [files, setFiles] = useState<AudioFilesInfo>(() => audioFilesOf(initial));
+  const [catalogId, setCatalogId] = useState(initial.catalogId);
   const nav = useNavigate();
   const share = useShareSong();
   const [meta, setMeta] = useState({ title: initial.title, artist: initial.artist, key: initial.key, bpm: initial.bpm });
@@ -49,11 +56,28 @@ function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) 
     requestAnimationFrame(() => { el.focus(); el.selectionStart = el.selectionEnd = a + snippet.length; });
   };
   const insertChord = () => { const c = prompt("Acorde (ex.: Am7, C/E):"); if (c) insert(`[${c.trim()}]`); };
+  const compose = (): Song => {
+    const url = link.trim();
+    return { ...withoutAudio(initial), ...meta, key: meta.key || detectKey(text), content: text, ...files, ...(url && parseAudioLink(url) ? { audioUrl: url } : {}), ...(catalogId ? { catalogId } : {}) };
+  };
+  // Audio files are kept as soon as they are chosen, so leaving without saving never loses or revives one.
+  const changeFiles = (next: AudioFilesInfo) => {
+    setFiles(next);
+    const saved = storage.snapshot().songs.find((s) => s.id === initial.id);
+    if (saved) actions.replaceSong({ ...withoutAudio(saved), ...(saved.audioUrl ? { audioUrl: saved.audioUrl } : {}), ...next });
+  };
+  const ensureCatalog = async () => {
+    actions.saveSong(compose());
+    const entry = await share(initial.id);
+    if (entry) setCatalogId(entry);
+    return entry;
+  };
   const save = () => {
-    const key = meta.key || detectKey(text);
-    actions.saveSong({ ...initial, ...meta, key, content: text });
-    // Songs that came from (or went to) the shared catalog send their edits back to it.
-    if (initial.catalogId || initial.sourceUrl) share(initial.id);
+    const url = link.trim();
+    if (url && !parseAudioLink(url)) { toast.error("Confira o link do áudio: use um link do YouTube ou direto para um arquivo MP3, M4A, WAV ou OGG."); return; }
+    actions.saveSong(compose());
+    // Songs that came from (or went to) the shared catalog send their edits back to it; a link is shared too.
+    if (catalogId || initial.sourceUrl || url) void share(initial.id);
     toast.success("Cifra salva");
     nav({ to: "/cifra/$id", params: { id: initial.id } });
   };
@@ -75,6 +99,7 @@ function EditorForm({ initial, fontSize }: { initial: Song; fontSize: number }) 
           <Input type="number" value={meta.bpm} onChange={(e) => setMeta({ ...meta, bpm: Number(e.target.value) })} placeholder="BPM" />
         </div>
       </div>
+      <AudioSupportEditor songId={initial.id} link={link} onLink={setLink} files={files} onFiles={changeFiles} ensureCatalog={ensureCatalog} />
       <div className="flex flex-wrap gap-2 px-4 pb-3">
         <Button size="sm" variant="secondary" onClick={insertChord}>+ Acorde</Button>
         {["INTRO", "VERSO", "PRÉ-REFRÃO", "REFRÃO", "PONTE", "SOLO", "FINAL"].map((s) => (

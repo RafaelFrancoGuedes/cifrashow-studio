@@ -5,6 +5,7 @@ import { AppShell, PageTitle } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { useStore, type Song } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { AudioPlayButton } from "@/components/AudioPlayer";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -67,8 +68,8 @@ function SongList({ songs }: { songs: Song[] }) {
   return (
     <ul className="divide-y rounded-xl border bg-card">
       {songs.map((s) => (
-        <li key={s.id}>
-          <Link to="/cifra/$id" params={{ id: s.id }} className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-muted/60">
+        <li key={s.id} className="flex items-center">
+          <Link to="/cifra/$id" params={{ id: s.id }} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-muted/60">
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"><Music2 className="size-5" /></div>
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold">{s.title}</div>
@@ -77,6 +78,7 @@ function SongList({ songs }: { songs: Song[] }) {
             {s.favorite && <Heart className="size-4 fill-primary text-primary" />}
             <span className="rounded-md bg-secondary px-2 py-1 font-mono text-xs font-bold text-chord">{s.key}</span>
           </Link>
+          <span className="shrink-0 pr-3 empty:hidden"><AudioPlayButton song={s} /></span>
         </li>
       ))}
     </ul>

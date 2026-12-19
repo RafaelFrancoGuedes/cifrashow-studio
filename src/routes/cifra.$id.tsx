@@ -15,6 +15,7 @@ import { voiceStopMessage } from "@/lib/voice-follow";
 import { BandControl, useBandLeader } from "@/components/BandSession";
 import { initialBandState } from "@/lib/band-session";
 import { cn } from "@/lib/utils";
+import { AudioPlayButton } from "@/components/AudioPlayer";
 
 export const Route = createFileRoute("/cifra/$id")({
   head: () => ({ meta: [
@@ -98,6 +99,7 @@ function CifraPage() {
               <button key={l} aria-pressed={(song.level ?? "original") === l} onClick={() => p({ level: l })} className={cn("h-9 rounded-full px-3 font-semibold capitalize", (song.level ?? "original") === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>{l}</button>
             ))}
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
+            <AudioPlayButton song={song} withLabel />
             {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
         </div>

@@ -65,3 +65,21 @@ export function formatAudioSize(bytes: number): string {
 export function hasAudioSupport(song: { audioUrl?: string; audioPath?: string; localAudioName?: string }): boolean {
   return !!(song.audioUrl || song.audioPath || song.localAudioName);
 }
+
+const AUDIO_KEYS = ['audioUrl', 'audioPath', 'audioName', 'audioSize', 'localAudioName', 'localAudioSize'] as const;
+/** The audio files attached to a song: the community playback and the personal file kept on this device. */
+export type AudioFilesInfo = { audioPath?: string; audioName?: string; audioSize?: number; localAudioName?: string; localAudioSize?: number };
+
+/** Copy of a song without any audio field, so a removed audio really leaves the saved song. */
+export function withoutAudio<T extends object>(song: T): T {
+  const copy = { ...song } as Record<string, unknown>;
+  for (const key of AUDIO_KEYS) delete copy[key];
+  return copy as T;
+}
+
+export function audioFilesOf(song: AudioFilesInfo): AudioFilesInfo {
+  return {
+    ...(song.audioPath ? { audioPath: song.audioPath } : {}), ...(song.audioName ? { audioName: song.audioName } : {}), ...(song.audioSize ? { audioSize: song.audioSize } : {}),
+    ...(song.localAudioName ? { localAudioName: song.localAudioName } : {}), ...(song.localAudioSize ? { localAudioSize: song.localAudioSize } : {}),
+  };
+}

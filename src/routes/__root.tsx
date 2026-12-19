@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ThemeSync } from "@/components/AppShell";
 import { BandProvider } from "@/components/BandSession";
+import { AudioProvider } from "@/components/AudioPlayer";
 import { AccountSync } from "@/components/AccountSync";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -137,9 +138,11 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <AccountSync>
       <BandProvider>
+      <AudioProvider>
       <ThemeSync />
       <Outlet />
       <Toaster position="top-center" />
+      </AudioProvider>
       </BandProvider>
       </AccountSync>
     </QueryClientProvider>
