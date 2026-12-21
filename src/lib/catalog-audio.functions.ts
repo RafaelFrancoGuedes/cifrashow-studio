@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { SHARED_AUDIO_LIMIT } from './audio-support';
+import { cleanMarks } from './audio-sync';
+import { formatChordContent } from './chord-format';
 
 const playbackInput = z.object({
   catalogId: z.string().uuid(),
@@ -38,4 +40,13 @@ export const contributePlayback = createServerFn({ method: 'POST' }).middleware(
       return { status: 'exists', path: current?.playback_path ?? '', name: current?.playback_name ?? 'Playback da comunidade' };
     }
     return { status: 'added', path: data.path, name: data.fileName };
+  });
+
+/** Audio that the catalog has for a song already in someone's library, without counting a download. */
+export const catalogAudio = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ catalogId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { data: row, error } = await context.supabase.from('catalog_songs').select('content,audio_url,playback_path,playback_name,playback_size,audio_marks').eq('id', data.catalogId).maybeSingle();
+    if (error || !row) return null;
+    return { content: formatChordContent(row.content), audioUrl: row.audio_url ?? '', audioPath: row.playback_path ?? '', audioName: row.playback_name ?? '', audioSize: row.playback_size ?? 0, audioMarks: cleanMarks(row.audio_marks) };
   });

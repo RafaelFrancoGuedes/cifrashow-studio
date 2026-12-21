@@ -14,6 +14,7 @@ import { BandControl, useBandLeader } from '@/components/BandSession';
 import { initialBandState } from '@/lib/band-session';
 import { toast } from 'sonner';
 import { AudioPlayButton } from '@/components/AudioPlayer';
+import { useAudioFollow } from '@/hooks/use-audio-follow';
 export const Route = createFileRoute('/show/$id')({ head: () => ({ meta: [{ title: 'Modo Show — CifraShow' }, { name: 'description', content: 'Tela cheia para tocar o repertório em sequência.' }, { property: 'og:title', content: 'Modo Show — CifraShow' }, { property: 'og:description', content: 'Cifras grandes, rolagem e controles para palco.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Show });
 function Show() {
   const { id } = Route.useParams(); const nav = useNavigate();
@@ -31,6 +32,7 @@ function Show() {
   // At the end the song stays on screen: the next one comes only when the musician turns the page.
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
   useVoiceFollow(voice && !!song, song ? sheetFor(song, flats) : '', song?.id ?? '', (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
+  useAudioFollow(song, !playing && !voice);
   usePageSwipe(page, { enabled: !!song, canPrev: i > 0, canNext: i < songs.length - 1, onTurn: (d) => go(d) });
   useEffect(() => { try { if (localStorage.getItem('cifrashow:swipe-hint')) return; localStorage.setItem('cifrashow:swipe-hint', '1'); } catch { return; } setHint(true); const t = setTimeout(() => setHint(false), 5000); return () => clearTimeout(t); }, []);
   const resize = (d: number) => setManual(Math.max(16, Math.min(56, Math.round((manual ?? fitted.current) + d))));

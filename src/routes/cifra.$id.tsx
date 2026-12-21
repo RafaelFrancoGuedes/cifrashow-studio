@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,11 @@ import { BandControl, useBandLeader } from "@/components/BandSession";
 import { initialBandState } from "@/lib/band-session";
 import { cn } from "@/lib/utils";
 import { AudioPlayButton } from "@/components/AudioPlayer";
+import { AudioSyncBar } from "@/components/AudioSync";
+import { hasAudioSupport } from "@/lib/audio-support";
+import { useAudioFollow } from "@/hooks/use-audio-follow";
+import { useCatalogAudio } from "@/hooks/use-catalog-audio";
+import { useShareSong } from "@/hooks/use-share-song";
 
 export const Route = createFileRoute("/cifra/$id")({
   head: () => ({ meta: [
@@ -39,6 +44,10 @@ function CifraPage() {
   const [playing, setPlaying] = useState(false);
   const [bars, setBars] = useState(true);
   const [voice, setVoice] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const share = useShareSong();
+  useCatalogAudio(song);
+  useAudioFollow(song, !playing && !voice && !syncing);
   useWakeLock(true);
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
 
@@ -100,24 +109,25 @@ function CifraPage() {
             ))}
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
             <AudioPlayButton song={song} withLabel />
+            {hasAudioSupport(song) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); }}><Timer /> Sincronizar</Button>}
             {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
         </div>
       )}
 
-      <article className="w-full px-3 py-4 sm:px-6 lg:px-10" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
+      <article className="w-full px-3 py-4 sm:px-6 lg:px-10" onClick={(e) => { if (syncing || (e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
         <ChordSheet content={content} fontSize={fontSize} columns={cols} {...(fit ? { fit: { min: 13, max: 32, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} />
         <div className="mt-10">
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (confirm("Excluir esta cifra?")) { actions.deleteSong(song.id); nav({ to: "/" }); } }}><Trash2 /> Excluir cifra</Button>
         </div>
       </article>
 
-      <div className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border bg-card/95 p-2 pr-4 shadow-[var(--shadow-soft)] backdrop-blur">
+      {syncing ? <AudioSyncBar song={song} content={content} onDone={() => { setSyncing(false); setBars(true); if (song.audioMarks?.length && song.catalogId) void share(song.id); }} /> : <div className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border bg-card/95 p-2 pr-4 shadow-[var(--shadow-soft)] backdrop-blur">
         <Button size="icon" className="size-12 rounded-xl" onClick={() => { setVoice(false); setPlaying(!playing); }} aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}>{playing ? <Pause /> : <Play />}</Button>
         <Button size="icon" variant={voice ? "default" : "secondary"} className={cn("size-12 shrink-0 rounded-xl", voice && "animate-pulse")} aria-pressed={voice} aria-label="Rolar pela voz" onClick={() => { setPlaying(false); setVoice(!voice); }}><Mic /></Button>
         <Slider aria-label="Velocidade da rolagem" min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => p({ scrollSpeed: v ?? 1 })} className="flex-1" />
         <span className="w-10 text-right font-mono text-sm">{song.scrollSpeed.toFixed(1)}x</span>
-      </div>
+      </div>}
 
     </div>
   );

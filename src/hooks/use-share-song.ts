@@ -13,8 +13,10 @@ export function useShareSong() {
     if (!user || !song || !song.content.trim()) return null;
     const source = song.sourceUrl && publicUrl.safeParse(song.sourceUrl).success ? { sourceUrl: song.sourceUrl } : {};
     const audio = song.audioUrl && parseAudioLink(song.audioUrl) ? { audioUrl: song.audioUrl } : {};
+    // Marks made against a personal file fit only that file, so they stay on this device.
+    const marks = song.audioMarks?.length && !song.localAudioName ? { audioMarks: song.audioMarks } : {};
     try {
-      const r = await share({ data: { title: song.title || 'Sem título', artist: song.artist, key: song.key.slice(0, 12), capo: song.capo, bpm: Math.max(0, Math.min(400, Math.round(song.bpm) || 0)), content: song.content, ...source, ...audio } });
+      const r = await share({ data: { title: song.title || 'Sem título', artist: song.artist, key: song.key.slice(0, 12), capo: song.capo, bpm: Math.max(0, Math.min(400, Math.round(song.bpm) || 0)), content: song.content, ...source, ...audio, ...marks } });
       if (r.catalogId && r.catalogId !== song.catalogId) actions.patchSong(song.id, { catalogId: r.catalogId });
       return r.catalogId;
     } catch {

@@ -58,6 +58,7 @@ export type Database = {
         Row: {
           artist: string
           artist_key: string
+          audio_marks: Json | null
           audio_url: string | null
           bpm: number
           capo: number
@@ -82,6 +83,7 @@ export type Database = {
         Insert: {
           artist?: string
           artist_key?: string
+          audio_marks?: Json | null
           audio_url?: string | null
           bpm?: number
           capo?: number
@@ -105,6 +107,7 @@ export type Database = {
         Update: {
           artist?: string
           artist_key?: string
+          audio_marks?: Json | null
           audio_url?: string | null
           bpm?: number
           capo?: number

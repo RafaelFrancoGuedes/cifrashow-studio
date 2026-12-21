@@ -8,7 +8,7 @@ import { artistKey } from './catalog';
 export type ImportItem = { title: string; artist: string; sources: string[]; catalogId?: string };
 export type JobStatus = 'waiting' | 'importing' | 'done' | 'skipped' | 'error';
 export type Job = ImportItem & { key: string; status: JobStatus; message?: string; songId?: string };
-type Extracted = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl: string; catalogId?: string; audioUrl?: string; audioPath?: string; audioName?: string; audioSize?: number };
+type Extracted = { title: string; artist: string; key: string; capo: number; bpm: number; content: string; sourceUrl: string; catalogId?: string; audioUrl?: string; audioPath?: string; audioName?: string; audioSize?: number; audioMarks?: { line: number; time: number }[] };
 export type Extract = (input: { data: { url?: string; catalogId?: string; title?: string; artist?: string } }) => Promise<{ song: Extracted | null; error: string | null }>;
 
 export const itemKey = (title: string, artist: string) => `${normalize(title)}|${artistKey(artist)}`;

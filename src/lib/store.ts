@@ -3,6 +3,7 @@ import Dexie, { type Table } from "dexie";
 import { toast } from "sonner";
 import { formatChordContent } from './chord-format';
 import type { SimplifyLevel } from './chords';
+import type { AudioMark } from './audio-sync';
 
 export type Song = {
   id: string; title: string; artist: string; key: string; capo: number; bpm: number;
@@ -21,6 +22,8 @@ export type Song = {
   /** Metadata for the personal alternate file; its audio bytes stay only in this device's blob store. */
   localAudioName?: string;
   localAudioSize?: number;
+  /** When each line starts in the song's audio; drives the scrolling that follows the playback. */
+  audioMarks?: AudioMark[];
 };
 export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; updatedAt: number };
 export type Theme = "claro" | "escuro" | "palco";

@@ -10,6 +10,7 @@ import { actions, newSong, storage, useStore, type Song } from "@/lib/store";
 import { AudioSupportEditor } from "@/components/AudioSupportEditor";
 import { audioFilesOf, parseAudioLink, withoutAudio, type AudioFilesInfo } from "@/lib/audio-support";
 import { detectKey } from "@/lib/chords";
+import { sameLineLayout } from "@/lib/audio-sync";
 import { formatChordContent } from '@/lib/chord-format';
 import { useShareSong } from "@/hooks/use-share-song";
 
@@ -58,7 +59,10 @@ function EditorForm({ initial: first, fontSize }: { initial: Song; fontSize: num
   const insertChord = () => { const c = prompt("Acorde (ex.: Am7, C/E):"); if (c) insert(`[${c.trim()}]`); };
   const compose = (): Song => {
     const url = link.trim();
-    return { ...withoutAudio(initial), ...meta, key: meta.key || detectKey(text), content: text, ...files, ...(url && parseAudioLink(url) ? { audioUrl: url } : {}), ...(catalogId ? { catalogId } : {}) };
+    const { audioMarks, ...base } = withoutAudio(initial);
+    // Marks point at line positions: they are kept only while the sheet has the same lines.
+    const marks = audioMarks?.length && sameLineLayout(initial.content, text) ? { audioMarks } : {};
+    return { ...base, ...marks, ...meta, key: meta.key || detectKey(text), content: text, ...files, ...(url && parseAudioLink(url) ? { audioUrl: url } : {}), ...(catalogId ? { catalogId } : {}) };
   };
   // Audio files are kept as soon as they are chosen, so leaving without saving never loses or revives one.
   const changeFiles = (next: AudioFilesInfo) => {
