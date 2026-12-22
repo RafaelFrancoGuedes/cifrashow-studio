@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import { BandProvider } from "@/components/BandSession";
 import { AudioProvider } from "@/components/AudioPlayer";
 import { AccountSync } from "@/components/AccountSync";
 import { Toaster } from "@/components/ui/sonner";
+import { registerOffline, rememberPage } from "@/lib/offline";
 
 function NotFoundComponent() {
   return (
@@ -132,6 +134,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => { void registerOffline(); }, []);
+  useEffect(() => { rememberPage(pathname); }, [pathname]);
 
   return (
     <QueryClientProvider client={queryClient}>
