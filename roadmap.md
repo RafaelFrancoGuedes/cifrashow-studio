@@ -2,7 +2,7 @@
 - [x] Adicionar links de YouTube/áudio, playback comunitário e versões pessoais no aparelho.
 - [x] Criar player flutuante na cifra e atalhos de áudio na biblioteca.
 - [x] Conferir envio, reprodução, cache offline e proteção contra substituição do playback principal.
-- [ ] Sincronizar a rolagem da cifra com o áudio por marcações de linha.
+- [x] Sincronizar a rolagem da cifra com o áudio por marcações de linha.
 - [ ] Conferir a busca única de música e artista com buscas reais na internet (aguarda créditos do serviço de busca).
 - [x] Criar sessões protegidas por convite e sincronização com reconexão.
 - [x] Adicionar controles do líder, entrada do convidado e compartilhamento.

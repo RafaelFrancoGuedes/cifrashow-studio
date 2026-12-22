@@ -7,29 +7,42 @@ import { Input } from './ui/input';
 import { useAccount } from './AccountSync';
 import { supabase } from '@/integrations/supabase/client';
 import { removePersonalAudio, savePersonalAudio } from '@/lib/audio-files';
-import { AUDIO_ACCEPT, LOCAL_AUDIO_LIMIT, SHARED_AUDIO_LIMIT, audioExtension, audioFileProblem, audioMime, formatAudioSize, parseAudioLink, type AudioFilesInfo } from '@/lib/audio-support';
+import { AUDIO_ACCEPT, LOCAL_AUDIO_LIMIT, SHARED_AUDIO_LIMIT, audioExtension, audioFileProblem, audioFilesOf, audioMime, formatAudioSize, parseAudioLink, withoutAudio, type AudioFilesInfo } from '@/lib/audio-support';
 import { contributePlayback } from '@/lib/catalog-audio.functions';
-import { uid } from '@/lib/store';
+import { actions, storage, uid, type Song } from '@/lib/store';
+import { useShareSong } from '@/hooks/use-share-song';
 
-type Props = {
-  songId: string;
-  link: string;
-  onLink: (value: string) => void;
-  files: AudioFilesInfo;
-  onFiles: (value: AudioFilesInfo) => void;
-  /** Saves the sheet and returns its entry in the shared catalog, or null when it cannot be shared yet. */
-  ensureCatalog: () => Promise<string | null>;
-};
-
-/** One compact block: a link, the community playback and the personal file of this device. */
-export function AudioSupportEditor({ songId, link, onLink, files, onFiles, ensureCatalog }: Props) {
+/** One compact block of the reader menu: a link, the community playback and the personal file of this device. Every change is saved at once. */
+export function AudioSupportEditor({ song }: { song: Song }) {
   const { user } = useAccount();
   const contribute = useServerFn(contributePlayback);
+  const share = useShareSong();
   const sharedInput = useRef<HTMLInputElement>(null);
   const localInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<'' | 'shared' | 'local'>('');
+  const [link, setLink] = useState(song.audioUrl ?? '');
+  const songId = song.id;
+  const files = audioFilesOf(song);
   const typed = link.trim();
   const parsed = typed ? parseAudioLink(typed) : null;
+  const linkChanged = typed !== (song.audioUrl ?? '');
+
+  // Swaps the saved song's audio fields, starting from what is saved now so nothing else is lost.
+  const store = (change: (now: Song) => { url: string; files: AudioFilesInfo }) => {
+    const now = storage.snapshot().songs.find((s) => s.id === songId);
+    if (!now) return;
+    const next = change(now);
+    actions.replaceSong({ ...withoutAudio(now), ...(next.url ? { audioUrl: next.url } : {}), ...next.files });
+  };
+  const onFiles = (next: AudioFilesInfo) => store((now) => ({ url: now.audioUrl ?? '', files: next }));
+  const saveLink = () => {
+    if (typed && !parsed) { toast.error('Confira o link: use um link do YouTube ou direto para um arquivo MP3, M4A, WAV ou OGG.'); return; }
+    store((now) => ({ url: typed, files: audioFilesOf(now) }));
+    // A link is shared with the other musicians when the sheet has (or gets) its catalog entry.
+    if (typed) void share(songId);
+    toast.success(typed ? 'Link salvo' : 'Link removido');
+  };
+  const ensureCatalog = () => share(songId);
 
   const shareFile = async (file: File) => {
     const problem = audioFileProblem(file, SHARED_AUDIO_LIMIT);
@@ -82,10 +95,12 @@ export function AudioSupportEditor({ songId, link, onLink, files, onFiles, ensur
   };
 
   return (
-    <section aria-label="Áudio de apoio" className="mx-4 mb-3 space-y-3 rounded-xl border bg-card p-3">
-      <h2 className="text-xs font-bold tracking-widest text-muted-foreground">ÁUDIO DE APOIO</h2>
+    <section aria-label="Áudio de apoio" className="space-y-3 rounded-xl border bg-card p-3">
       <div>
-        <Input aria-label="Link do YouTube ou do áudio" inputMode="url" value={link} onChange={(e) => onLink(e.target.value)} placeholder="Link do YouTube ou de um áudio" maxLength={2000} />
+        <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={(e) => { e.preventDefault(); saveLink(); }}>
+          <Input aria-label="Link do YouTube ou do áudio" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link do YouTube ou de um áudio" maxLength={2000} />
+          {linkChanged && <Button size="sm" className="h-9">Salvar link</Button>}
+        </form>
         {typed && <p className={parsed ? 'mt-1 text-xs text-muted-foreground' : 'mt-1 text-xs text-destructive'}>
           {parsed ? (parsed.kind === 'youtube' ? 'Vídeo do YouTube reconhecido. Precisa de internet para tocar.' : 'Link de áudio reconhecido. Precisa de internet para tocar.') : 'Use um link https do YouTube ou direto para um arquivo MP3, M4A, WAV ou OGG.'}
         </p>}

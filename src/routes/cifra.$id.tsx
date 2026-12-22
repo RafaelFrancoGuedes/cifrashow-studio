@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Headphones, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { initialBandState } from "@/lib/band-session";
 import { cn } from "@/lib/utils";
 import { AudioPlayButton } from "@/components/AudioPlayer";
 import { AudioSyncBar } from "@/components/AudioSync";
+import { AudioSupportEditor } from "@/components/AudioSupportEditor";
 import { hasAudioSupport } from "@/lib/audio-support";
 import { useAudioFollow } from "@/hooks/use-audio-follow";
 import { useCatalogAudio } from "@/hooks/use-catalog-audio";
@@ -45,6 +46,7 @@ function CifraPage() {
   const [bars, setBars] = useState(true);
   const [voice, setVoice] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const share = useShareSong();
   useCatalogAudio(song);
   useAudioFollow(song, !playing && !voice && !syncing);
@@ -108,11 +110,18 @@ function CifraPage() {
               <button key={l} aria-pressed={(song.level ?? "original") === l} onClick={() => p({ level: l })} className={cn("h-9 rounded-full px-3 font-semibold capitalize", (song.level ?? "original") === l ? "bg-primary text-primary-foreground" : "bg-secondary")}>{l}</button>
             ))}
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
+            <Button size="sm" variant={audioOpen ? "default" : "secondary"} aria-expanded={audioOpen} onClick={() => setAudioOpen(!audioOpen)}><Headphones /> Áudio de apoio</Button>
             <AudioPlayButton song={song} withLabel />
             {hasAudioSupport(song) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); }}><Timer /> Sincronizar</Button>}
             {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
+          {audioOpen && <AudioSupportEditor key={song.id} song={song} />}
         </div>
+      )}
+      {!syncing && (
+        <button type="button" aria-expanded={bars} onClick={() => setBars(!bars)} className="flex h-9 w-full items-center justify-center gap-1 border-b bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground">
+          {bars ? <><ChevronUp className="size-4" /> Recolher menu</> : <><ChevronDown className="size-4" /> Mostrar menu</>}
+        </button>
       )}
 
       <article className="w-full px-3 py-4 sm:px-6 lg:px-10" onClick={(e) => { if (syncing || (e.target as HTMLElement).closest("button")) return; if (playing) setPlaying(false); else setBars(!bars); }}>
