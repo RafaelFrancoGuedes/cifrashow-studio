@@ -3,7 +3,8 @@
 - [x] Criar player flutuante na cifra e atalhos de áudio na biblioteca.
 - [x] Conferir envio, reprodução, cache offline e proteção contra substituição do playback principal.
 - [x] Sincronizar a rolagem da cifra com o áudio por marcações de linha.
-- [ ] Conferir a busca única de música e artista com buscas reais na internet (aguarda créditos do serviço de busca).
+- [x] Conferir a busca única de música e artista com buscas reais na internet.
 - [x] Criar sessões protegidas por convite e sincronização com reconexão.
 - [x] Adicionar controles do líder, entrada do convidado e compartilhamento.
 - [x] Preparar app instalável e conferir a sessão em dois aparelhos simulados.
+- [x] Abrir o app publicado sem internet com as músicas baixadas (conferido na versão de publicação).
