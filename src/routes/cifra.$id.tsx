@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Headphones, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Eraser, Headphones, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { voiceStopMessage } from "@/lib/voice-follow";
 import { BandControl, useBandLeader } from "@/components/BandSession";
 import { initialBandState } from "@/lib/band-session";
 import { cn } from "@/lib/utils";
-import { AudioPlayButton } from "@/components/AudioPlayer";
+import { AudioPlayButton, useAudio } from "@/components/AudioPlayer";
 import { AudioSyncBar } from "@/components/AudioSync";
 import { AudioSupportEditor } from "@/components/AudioSupportEditor";
 import { hasAudioSupport } from "@/lib/audio-support";
@@ -43,17 +43,22 @@ function CifraPage() {
   const resize = (d: number) => actions.settings({ fit: false, fontSize: Math.max(12, Math.min(40, Math.round((fit ? fitted.current : fontSize) + d))) });
   const nav = useNavigate();
   const [playing, setPlaying] = useState(false);
-  const [bars, setBars] = useState(true);
+  const [bars, setBars] = useState(false);
   const [voice, setVoice] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const share = useShareSong();
   useCatalogAudio(song);
-  useAudioFollow(song, !playing && !voice && !syncing);
+  // A sheet with audio opens with both bars: the audio player, ready and small, above the scrolling one.
+  const { offer } = useAudio();
+  const withAudio = !!song && hasAudioSupport(song);
+  useEffect(() => { offer(withAudio && song ? song : null); }, [offer, withAudio, song]);
+  useEffect(() => () => offer(null), [offer]);
   useWakeLock(true);
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
 
   const content = useMemo(() => (song ? sheetFor(song, flats) : ""), [song, flats]);
+  useAudioFollow(song, !playing && !voice && !syncing, content);
   useVoiceFollow(voice && !!song, content, id, (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
 
   const bandState = useMemo(() => song ? { ...initialBandState(song, "Música avulsa", [song], 0, flats), playing, voice } : null, [song, flats, playing, voice]);
@@ -112,7 +117,8 @@ function CifraPage() {
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
             <Button size="sm" variant={audioOpen ? "default" : "secondary"} aria-expanded={audioOpen} onClick={() => setAudioOpen(!audioOpen)}><Headphones /> Áudio de apoio</Button>
             <AudioPlayButton song={song} withLabel />
-            {hasAudioSupport(song) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); }}><Timer /> Sincronizar</Button>}
+            {hasAudioSupport(song) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); if (!song.audioMarks?.length) toast.info("Toque em Marcar quando cada linha começar. Pode marcar só o começo de cada parte."); }}><Timer /> {song.audioMarks?.length ? "Editar sincronização" : "Sincronizar"}</Button>}
+            {!!song.audioMarks?.length && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("Limpar a sincronização desta cifra neste aparelho?")) { p({ audioMarks: [] }); toast.success("Sincronização limpa."); } }}><Eraser /> Limpar sincronização</Button>}
             {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
           {audioOpen && <AudioSupportEditor key={song.id} song={song} />}
@@ -131,11 +137,11 @@ function CifraPage() {
         </div>
       </article>
 
-      {syncing ? <AudioSyncBar song={song} content={content} onDone={() => { setSyncing(false); setBars(true); if (song.audioMarks?.length && song.catalogId) void share(song.id); }} /> : <div className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border bg-card/95 p-2 pr-4 shadow-[var(--shadow-soft)] backdrop-blur">
-        <Button size="icon" className="size-12 rounded-xl" onClick={() => { setVoice(false); setPlaying(!playing); }} aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}>{playing ? <Pause /> : <Play />}</Button>
-        <Button size="icon" variant={voice ? "default" : "secondary"} className={cn("size-12 shrink-0 rounded-xl", voice && "animate-pulse")} aria-pressed={voice} aria-label="Rolar pela voz" onClick={() => { setPlaying(false); setVoice(!voice); }}><Mic /></Button>
+      {syncing ? <AudioSyncBar song={song} content={content} onDone={() => { setSyncing(false); if (song.audioMarks?.length && song.catalogId) void share(song.id); }} /> : <div role="group" aria-label="Rolagem da cifra" className="fixed inset-x-3 bottom-2 z-30 mx-auto flex max-w-xl items-center gap-2 rounded-2xl border bg-card/95 p-1.5 pr-3 shadow-[var(--shadow-soft)] backdrop-blur">
+        <Button size="icon" className="size-9 shrink-0 rounded-lg" onClick={() => { setVoice(false); setPlaying(!playing); }} aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}>{playing ? <Pause /> : <Play />}</Button>
+        <Button size="icon" variant={voice ? "default" : "secondary"} className={cn("size-9 shrink-0 rounded-lg", voice && "animate-pulse")} aria-pressed={voice} aria-label="Rolar pela voz" onClick={() => { setPlaying(false); setVoice(!voice); }}><Mic /></Button>
         <Slider aria-label="Velocidade da rolagem" min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => p({ scrollSpeed: v ?? 1 })} className="flex-1" />
-        <span className="w-10 text-right font-mono text-sm">{song.scrollSpeed.toFixed(1)}x</span>
+        <span className="w-9 shrink-0 text-right font-mono text-xs">{song.scrollSpeed.toFixed(1)}x</span>
       </div>}
 
     </div>

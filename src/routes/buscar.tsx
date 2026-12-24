@@ -3,7 +3,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, Link2, ClipboardPaste, Download, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe, Eye } from 'lucide-react';
+import { Search, Link2, ClipboardPaste, Download, LoaderCircle, Music, Mic2, Disc3, Check, RotateCcw, ArrowDownAZ, Flame, ChevronRight, X, Globe, Eye, Headphones } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, PageTitle } from '@/components/AppShell';
 import { useAccount } from '@/components/AccountSync';
@@ -22,6 +22,8 @@ import { importQueue, inLibrary, itemKey, saveImported, useImportJobs, type Extr
 import { searchWeb, importWeb, artistSongs, styleCatalog } from '@/lib/search.functions';
 import { searchShared } from '@/lib/shared-catalog.functions';
 import type { SharedHit } from '@/lib/shared-catalog';
+import { catalogAudioIds } from '@/lib/catalog-audio.functions';
+import { hasAudioSupport } from '@/lib/audio-support';
 import { cn } from '@/lib/utils';
 
 const MODES = [
@@ -152,6 +154,10 @@ const PAGE = 60;
 /** Selectable song list with filter, sorting, "best" picks and batch download into the library. */
 function SongList({ rows, showArtist, extract, order: initialOrder, label }: { rows: Row[]; showArtist?: boolean; extract: Extract; order: 'rank' | 'az'; label: string }) {
   const library = useStore((s) => s.songs); const jobs = useImportJobs();
+  // Songs of the catalog that have a link or a playback get a small audio mark beside the eye.
+  const { user } = useAccount(); const readAudio = useServerFn(catalogAudioIds);
+  const audioQ = useQuery({ queryKey: ['acervo', 'audio'], queryFn: () => readAudio(), enabled: !!user && rows.some((r) => r.catalogId), staleTime: 5 * 60_000 });
+  const withAudio = useMemo(() => new Set(audioQ.data ?? []), [audioQ.data]);
   const [filter, setFilter] = useState(''); const [order, setOrder] = useState(initialOrder); const [selected, setSelected] = useState<Set<string>>(new Set()); const [limit, setLimit] = useState(PAGE);
   const byKey = useMemo(() => new Map(jobs.map((j) => [j.key, j])), [jobs]);
   const list = useMemo(() => {
@@ -188,7 +194,10 @@ function SongList({ rows, showArtist, extract, order: initialOrder, label }: { r
           ? <Link to="/cifra/$id" params={{ id: songId }} className="hover:underline">{r.title}</Link>
           : <Link to="/ver" search={preview(r)} className="hover:underline">{r.title}</Link>}</p>
           <p className="truncate text-xs text-muted-foreground">{[showArtist && r.artist, ...(r.catalogId ? [] : [...new Set(r.sources.map(siteName))])].filter(Boolean).join(' · ')}{job?.status === 'error' && <span className="text-destructive"> · {job.message}</span>}</p></div>
-        <RowAction job={job} songId={songId} onDownload={() => download([r])} view={preview(r)} title={r.title} />
+        <div className="flex items-center gap-1">
+          {((r.catalogId && withAudio.has(r.catalogId)) || (r.saved && hasAudioSupport(r.saved))) && <span role="img" aria-label="Tem áudio de apoio" title="Tem áudio de apoio" className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><Headphones className="size-3.5" /></span>}
+          <RowAction job={job} songId={songId} onDownload={() => download([r])} view={preview(r)} title={r.title} />
+        </div>
       </li>;
     })}</ul>
     {list.length > limit && <Button variant="ghost" className="mt-2 w-full" onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({list.length - limit})</Button>}

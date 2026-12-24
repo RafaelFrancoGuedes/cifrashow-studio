@@ -9,7 +9,7 @@ export function useCatalogAudio(song: Song | undefined) {
   const { user } = useAccount();
   const read = useServerFn(catalogAudio);
   const id = song?.id; const catalogId = song?.catalogId;
-  const complete = !!song && !!song.audioUrl && !!song.audioPath && !!song.audioMarks?.length;
+  const complete = !!song && !!song.audioUrl && !!song.audioPath && song.audioMarks !== undefined;
   useEffect(() => {
     if (!user || !id || !catalogId || complete || !navigator.onLine) return;
     let gone = false;
@@ -20,7 +20,8 @@ export function useCatalogAudio(song: Song | undefined) {
       if (!now.audioUrl && found.audioUrl) patch.audioUrl = found.audioUrl;
       if (!now.audioPath && found.audioPath) { patch.audioPath = found.audioPath; patch.audioName = found.audioName; if (found.audioSize) patch.audioSize = found.audioSize; }
       // Shared marks were made for the shared audio and the catalog's lines, not for a personal file or an edited sheet.
-      if (!now.audioMarks?.length && found.audioMarks.length && !now.localAudioName && found.content === now.content) patch.audioMarks = found.audioMarks;
+      // An empty list means the musician cleared the synchronization here: it is not brought back.
+      if (now.audioMarks === undefined && found.audioMarks.length && !now.localAudioName && found.content === now.content) patch.audioMarks = found.audioMarks;
       if (Object.keys(patch).length) actions.patchSong(id, patch);
     }).catch(() => { /* audio is optional: the sheet stays as it is */ });
     return () => { gone = true; };

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { ChevronDown, ChevronUp, LoaderCircle, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, LoaderCircle, Music2, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { resolveAudioFile } from '@/lib/audio-files';
 import { formatAudioTime, hasAudioSupport, parseAudioLink } from '@/lib/audio-support';
@@ -26,6 +26,11 @@ type AudioContextValue = {
   toggle: (song?: Song) => void;
   close: () => void;
   seek: (seconds: number) => void;
+  /** The song of the open sheet: its player stays on screen, ready, before anything is loaded. */
+  offered: Song | null;
+  offer: (song: Song | null) => void;
+  rate: number;
+  setRate: (rate: number) => void;
 };
 const AudioContext = createContext<AudioContextValue | null>(null);
 
@@ -44,6 +49,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [offered, offer] = useState<Song | null>(null);
+  const [rate, setRateState] = useState(1);
   const audioRef = useRef<HTMLAudioElement>(null);
   const youtubeRef = useRef<HTMLIFrameElement>(null);
   const objectUrl = useRef('');
@@ -61,7 +68,20 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     youtubeCommand('pauseVideo');
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = '';
-    setMedia(null); setPlaying(false); setLoading(false); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false);
+    if (audioRef.current) audioRef.current.playbackRate = 1;
+    setMedia(null); setPlaying(false); setLoading(false); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false); setRateState(1);
+  }, [youtubeCommand]);
+
+  // The audio belongs to the screen it was started on: leaving the song or changing screens closes it.
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const lastPath = useRef(path);
+  useEffect(() => { if (lastPath.current !== path) { lastPath.current = path; stop(); } }, [path, stop]);
+
+  const close = useCallback(() => { stop(); offer(null); }, [stop]);
+  const setRate = useCallback((next: number) => {
+    if (audioRef.current) audioRef.current.playbackRate = next;
+    youtubeCommand('setPlaybackRate', [next]);
+    setRateState(next);
   }, [youtubeCommand]);
 
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); }, []);
@@ -73,7 +93,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     youtubeCommand('pauseVideo');
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = '';
-    setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false);
+    setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false); setRateState(1);
     setMedia({ song, kind: 'file', src: '', label: 'Preparando áudio', offline: false });
     void (async () => {
       try {
@@ -88,7 +108,6 @@ export function AudioProvider({ children }: { children: ReactNode }) {
           if (!link) throw new Error('Esta cifra ainda não tem um áudio disponível.');
           if (link.kind === 'youtube') {
             setMedia({ song, kind: 'youtube', src: link.url, videoId: link.videoId, label: 'YouTube · precisa de internet', offline: false });
-            setExpanded(true);
           } else setMedia({ song, kind: 'direct', src: link.url, label: 'Áudio por link · precisa de internet', offline: false });
         }
         setLoading(false);
@@ -152,7 +171,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     setCurrentTime(seconds);
   };
 
-  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close: stop, seek }}>
+  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, offered, offer, rate, setRate }}>
     {children}
     <audio
       ref={audioRef}
@@ -173,13 +192,15 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
   const audio = useAudio();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const media = audio.media;
-  if (!media) return null;
+  const song = media?.song ?? audio.offered;
+  if (!song) return null;
   const show = path.startsWith('/show/');
   const reader = path.startsWith('/cifra/') || path === '/ver';
   const shell = path === '/' || path === '/buscar' || path.startsWith('/setlist') || path === '/praticar' || path === '/conta';
-  const position = show ? 'bottom-36' : reader ? 'bottom-24' : shell ? 'bottom-20 md:bottom-4' : 'bottom-4';
-  return <aside aria-label="Player de áudio" className={cn('fixed inset-x-3 z-40 mx-auto max-w-xl rounded-2xl border bg-card/95 p-2 shadow-[var(--shadow-soft)] backdrop-blur md:left-auto md:right-4 md:mx-0 md:w-[32rem]', position)}>
-    {media.kind === 'youtube' && media.videoId && <div className={cn('mb-2 overflow-hidden rounded-xl bg-background', expanded ? 'aspect-video' : 'absolute h-px w-px opacity-0')}>
+  const position = show ? 'bottom-36' : reader ? 'bottom-[3.75rem]' : shell ? 'bottom-20 md:bottom-4' : 'bottom-4';
+  const label = media ? `${media.label}${media.offline ? ' · offline' : ''}` : 'Áudio de apoio';
+  return <aside aria-label="Player de áudio" className={cn('fixed inset-x-3 z-40 mx-auto max-w-xl rounded-2xl border bg-card/95 p-1.5 shadow-[var(--shadow-soft)] backdrop-blur md:left-auto md:right-4 md:mx-0 md:w-[28rem]', position)}>
+    {media?.kind === 'youtube' && media.videoId && <div className={cn('overflow-hidden rounded-xl bg-background', expanded ? 'mb-1.5 aspect-video' : 'absolute h-px w-px opacity-0')}>
       <iframe
         ref={youtubeRef}
         className="size-full"
@@ -193,23 +214,23 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
         }}
       />
     </div>}
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-      <Button size="icon" className="size-11 shrink-0 rounded-xl" aria-label={audio.error ? 'Tentar áudio novamente' : audio.playing ? 'Pausar áudio' : 'Tocar áudio'} disabled={audio.loading} onClick={() => audio.toggle()}>
-        {audio.loading ? <LoaderCircle className="animate-spin" /> : audio.error ? <RotateCcw /> : audio.playing ? <Pause /> : <Play />}
+    {expanded && <div className="mb-1.5 min-w-0 px-1">
+      <p className="truncate text-sm font-bold">{song.title}</p>
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+    </div>}
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-1.5">
+      <Button size="icon" className="size-9 shrink-0 rounded-lg" aria-label={audio.error ? 'Tentar áudio novamente' : audio.playing ? 'Pausar áudio' : 'Tocar áudio'} disabled={audio.loading} onClick={() => audio.toggle(media ? undefined : song)}>
+        {audio.loading ? <LoaderCircle className="animate-spin" /> : audio.error ? <RotateCcw /> : audio.playing ? <Pause /> : <Music2 />}
       </Button>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-bold">{media.song.title}</p>
-        <p className="truncate text-xs text-muted-foreground">{media.label}{media.offline ? ' · offline' : ''}</p>
-      </div>
+      {audio.error
+        ? <p role="alert" className="min-w-0 truncate px-1 text-xs text-destructive" title={audio.error}>{audio.error}</p>
+        : <input type="range" aria-label="Posição do áudio" min={0} max={Math.max(0, audio.duration)} step={1} value={Math.min(audio.currentTime, Math.max(0, audio.duration))} disabled={!media || !audio.duration || audio.loading} onChange={(event) => audio.seek(Number(event.target.value))} className="h-2 w-full min-w-0 accent-primary" />}
+      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{formatAudioTime(audio.currentTime)}{audio.duration ? ` / ${formatAudioTime(audio.duration)}` : ''}</span>
       <div className="flex shrink-0 items-center">
-        {media.kind === 'youtube' && <Button size="icon" variant="ghost" aria-label={expanded ? 'Recolher vídeo' : 'Mostrar vídeo'} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown /> : <ChevronUp />}</Button>}
-        <Button size="icon" variant="ghost" aria-label="Fechar player de áudio" onClick={audio.close}><X /></Button>
+        <Button size="icon" variant="ghost" className="size-8" aria-expanded={expanded} aria-label={expanded ? 'Recolher player de áudio' : 'Abrir player de áudio'} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown /> : <ChevronUp />}</Button>
+        <Button size="icon" variant="ghost" className="size-8" aria-label="Fechar player de áudio" onClick={audio.close}><X /></Button>
       </div>
     </div>
-    {audio.error ? <p role="alert" className="mt-2 px-1 text-xs text-destructive">{audio.error}</p> : <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-      <input type="range" aria-label="Posição do áudio" min={0} max={Math.max(0, audio.duration)} step={1} value={Math.min(audio.currentTime, Math.max(0, audio.duration))} disabled={!audio.duration || audio.loading} onChange={(event) => audio.seek(Number(event.target.value))} className="h-2 w-full accent-primary" />
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">{formatAudioTime(audio.currentTime)} / {formatAudioTime(audio.duration)}</span>
-    </div>}
   </aside>;
 }
 

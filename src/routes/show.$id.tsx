@@ -32,7 +32,7 @@ function Show() {
   // At the end the song stays on screen: the next one comes only when the musician turns the page.
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
   useVoiceFollow(voice && !!song, song ? sheetFor(song, flats) : '', song?.id ?? '', (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
-  useAudioFollow(song, !playing && !voice);
+  useAudioFollow(song, !playing && !voice, song ? sheetFor(song, flats) : '');
   usePageSwipe(page, { enabled: !!song, canPrev: i > 0, canNext: i < songs.length - 1, onTurn: (d) => go(d) });
   useEffect(() => { try { if (localStorage.getItem('cifrashow:swipe-hint')) return; localStorage.setItem('cifrashow:swipe-hint', '1'); } catch { return; } setHint(true); const t = setTimeout(() => setHint(false), 5000); return () => clearTimeout(t); }, []);
   const resize = (d: number) => setManual(Math.max(16, Math.min(56, Math.round((manual ?? fitted.current) + d))));

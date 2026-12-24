@@ -50,3 +50,11 @@ export const catalogAudio = createServerFn({ method: 'POST' }).middleware([requi
     if (error || !row) return null;
     return { content: formatChordContent(row.content), audioUrl: row.audio_url ?? '', audioPath: row.playback_path ?? '', audioName: row.playback_name ?? '', audioSize: row.playback_size ?? 0, audioMarks: cleanMarks(row.audio_marks) };
   });
+
+/** The catalog songs that have a link or a playback, so search lists can flag them. Songs with audio are few. */
+export const catalogAudioIds = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<string[]> => {
+    const { data: rows, error } = await context.supabase.from('catalog_songs').select('id,audio_url,playback_path').or('audio_url.not.is.null,playback_path.not.is.null').order('updated_at', { ascending: false }).limit(1000);
+    if (error) { console.error('Acervo (áudio):', error.message); return []; }
+    return (rows ?? []).filter((row) => row.audio_url || row.playback_path).map((row) => row.id);
+  });

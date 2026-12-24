@@ -55,3 +55,58 @@ export function sameLineLayout(a: string, b: string): boolean {
   const shape = (text: string) => parseContent(formatChordContent(text)).map((block) => block.type[0]).join('');
   return shape(a) === shape(b);
 }
+
+/**
+ * Gives a moment to every line: the lines between two marks share the time between them evenly,
+ * so marking only where each part starts already makes the whole sheet follow the audio.
+ */
+export function fillMarks(lines: number[], marks: AudioMark[]): AudioMark[] {
+  const out: AudioMark[] = [];
+  marks.forEach((mark, index) => {
+    out.push(mark);
+    const next = marks[index + 1];
+    if (!next) return;
+    const between = lines.filter((line) => line > mark.line && line < next.line);
+    between.forEach((line, n) => out.push({ line, time: mark.time + ((next.time - mark.time) * (n + 1)) / (between.length + 1) }));
+  });
+  return out;
+}
+
+const hundredth = (time: number) => Math.round(time * 100) / 100;
+
+/** Types the exact second of a line. Null when it would not stay between the line above and the line below. */
+export function editMark(marks: AudioMark[], line: number, time: number): AudioMark[] | null {
+  const at = hundredth(time);
+  if (!Number.isFinite(at) || at < 0 || at >= 36000) return null;
+  const others = marks.filter((m) => m.line !== line);
+  if (others.some((m) => (m.line < line && m.time >= at) || (m.line > line && m.time <= at))) return null;
+  return [...others, { line, time: at }].sort((a, b) => a.time - b.time);
+}
+
+export function removeMark(marks: AudioMark[], line: number): AudioMark[] {
+  return marks.filter((m) => m.line !== line);
+}
+
+/** Moves the whole synchronization earlier or later; it stops when the first mark reaches the start of the audio. */
+export function shiftMarks(marks: AudioMark[], seconds: number): AudioMark[] {
+  const first = marks[0];
+  if (!first) return marks;
+  const delta = Math.max(seconds, -first.time);
+  return marks.map((m) => ({ line: m.line, time: hundredth(m.time + delta) }));
+}
+
+/** 83.5 → "1:23,5", the way a mark's time is shown and typed. */
+export function formatMarkTime(time: number): string {
+  const tenths = Math.round(Math.max(0, time) * 10);
+  const seconds = (tenths % 600) / 10;
+  return `${Math.floor(tenths / 600)}:${seconds < 10 ? '0' : ''}${seconds.toFixed(1).replace('.', ',')}`;
+}
+
+/** Reads "1:23,5", "1:23" or plain seconds such as "83.5"; null when it is not a time. */
+export function parseMarkTime(text: string): number | null {
+  const match = /^(?:(\d{1,3}):)?(\d{1,4}(?:[.,]\d{1,2})?)$/.exec(text.trim());
+  if (!match) return null;
+  const seconds = Number((match[2] ?? '').replace(',', '.'));
+  if (match[1] !== undefined && seconds >= 60) return null;
+  return hundredth(Number(match[1] ?? 0) * 60 + seconds);
+}

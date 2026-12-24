@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMark, cleanMarks, lineAtTime, markableLines, nextMarkLine, sameLineLayout, undoMark } from './audio-sync';
+import { addMark, cleanMarks, editMark, fillMarks, formatMarkTime, lineAtTime, markableLines, nextMarkLine, parseMarkTime, removeMark, sameLineLayout, shiftMarks, undoMark } from './audio-sync';
 import { parseContent } from './chords';
 
 const marks = [{ line: 1, time: 12 }, { line: 2, time: 18 }, { line: 5, time: 40 }];
@@ -41,5 +41,40 @@ describe('sincronização do áudio com a cifra', () => {
   it('a marcação só vale enquanto a cifra mantém as mesmas linhas', () => {
     expect(sameLineLayout('## VERSO\n[C]Um\n[G]Dois', '## VERSO\n[C]Um só\n[G]Dois')).toBe(true);
     expect(sameLineLayout('## VERSO\n[C]Um\n[G]Dois', '## VERSO\n[C]Um\n[G]Dois\n[F]Três')).toBe(false);
+  });
+});
+
+describe('ajuste fino da sincronização', () => {
+  it('marcando só o começo de cada parte, as linhas do meio dividem o tempo por igual', () => {
+    const filled = fillMarks([1, 2, 3, 4, 5], [{ line: 1, time: 10 }, { line: 5, time: 30 }]);
+    expect(filled).toEqual([{ line: 1, time: 10 }, { line: 2, time: 15 }, { line: 3, time: 20 }, { line: 4, time: 25 }, { line: 5, time: 30 }]);
+    expect(lineAtTime(filled, 21)).toBe(3);
+  });
+  it('linhas já marcadas uma a uma não mudam', () => {
+    expect(fillMarks([1, 2, 5], marks)).toEqual(marks);
+  });
+  it('informar os segundos de uma linha troca só o tempo dela', () => {
+    expect(editMark(marks, 2, 19.25)).toEqual([{ line: 1, time: 12 }, { line: 2, time: 19.25 }, { line: 5, time: 40 }]);
+    expect(editMark(marks, 4, 30)).toEqual([{ line: 1, time: 12 }, { line: 2, time: 18 }, { line: 4, time: 30 }, { line: 5, time: 40 }]);
+  });
+  it('recusa um tempo que passaria da linha de cima ou da linha de baixo', () => {
+    expect(editMark(marks, 2, 11)).toBeNull();
+    expect(editMark(marks, 2, 40)).toBeNull();
+  });
+  it('mover todas as marcações adianta ou atrasa a música inteira, sem passar do início do áudio', () => {
+    expect(shiftMarks(marks, 0.5)).toEqual([{ line: 1, time: 12.5 }, { line: 2, time: 18.5 }, { line: 5, time: 40.5 }]);
+    expect(shiftMarks(marks, -20)).toEqual([{ line: 1, time: 0 }, { line: 2, time: 6 }, { line: 5, time: 28 }]);
+  });
+  it('tirar a marcação de uma linha mantém as outras', () => {
+    expect(removeMark(marks, 2)).toEqual([{ line: 1, time: 12 }, { line: 5, time: 40 }]);
+  });
+  it('lê e mostra o tempo em minutos e segundos ou só em segundos', () => {
+    expect(parseMarkTime('1:23,5')).toBe(83.5);
+    expect(parseMarkTime('83.5')).toBe(83.5);
+    expect(parseMarkTime('0:07')).toBe(7);
+    expect(parseMarkTime('1:75')).toBeNull();
+    expect(parseMarkTime('abc')).toBeNull();
+    expect(formatMarkTime(83.5)).toBe('1:23,5');
+    expect(formatMarkTime(7)).toBe('0:07,0');
   });
 });
