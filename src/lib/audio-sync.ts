@@ -23,31 +23,44 @@ export function cleanMarks(raw: unknown): AudioMark[] {
   return out.slice(0, MAX_MARKS);
 }
 
+const hundredth = (time: number) => Math.round(time * 100) / 100;
+
 /** Marks a line at a moment of the audio; marks that would contradict it (same line, or out of order) are dropped. */
 export function addMark(marks: AudioMark[], line: number, time: number): AudioMark[] {
-  const at = Math.max(0, Math.round(time * 10) / 10);
+  const at = Math.max(0, hundredth(time));
   return [...marks.filter((m) => (m.line < line && m.time < at) || (m.line > line && m.time > at)), { line, time: at }].sort((a, b) => a.time - b.time);
 }
 
-/** The line being played at this moment: the last one marked at or before it; nothing before the first mark. */
+/** The line being played at this moment: the last one marked at or before it, never ahead of its mark; nothing before the first mark. */
 export function lineAtTime(marks: AudioMark[], time: number): number | null {
   let line: number | null = null;
-  for (const mark of marks) { if (mark.time <= time + 0.15) line = mark.line; else break; }
+  for (const mark of marks) { if (mark.time <= time) line = mark.line; else break; }
   return line;
 }
 
-/** The line the musician marks next: the one right after the line playing now, or the first line. */
+/**
+ * Where marking resumes when the musician opens the marking or moves the audio:
+ * the line right after the one playing at that moment, or the first line.
+ * While marking, the place only moves with `lineAfter`, never by reading older marks.
+ */
 export function nextMarkLine(lines: number[], marks: AudioMark[], time: number): number | null {
   const current = lineAtTime(marks, time);
   return (current === null ? lines[0] : lines.find((line) => line > current)) ?? null;
 }
 
-/** Removes the latest mark at or before this moment and tells where the audio should go back to. */
-export function undoMark(marks: AudioMark[], time: number): { marks: AudioMark[]; seek: number } {
-  const done = marks.filter((m) => m.time <= time + 0.15);
-  const last = done[done.length - 1];
-  if (!last) return { marks, seek: 0 };
-  return { marks: marks.filter((m) => m !== last), seek: Math.max(0, (done[done.length - 2]?.time ?? 0) - 1) };
+/** The line right below this one: each mark moves the marking exactly one line down. Null after the last line. */
+export function lineAfter(lines: number[], line: number): number | null {
+  return lines.find((other) => other > line) ?? null;
+}
+
+/**
+ * Undoes the mark just above the marking place (null = past the last line): that line is to be marked again,
+ * and the audio goes back to a little before it.
+ */
+export function undoMark(marks: AudioMark[], place: number | null): { marks: AudioMark[]; line: number | null; seek: number } {
+  const last = marks.filter((m) => place === null || m.line < place).sort((a, b) => a.line - b.line).pop();
+  if (!last) return { marks, line: place, seek: 0 };
+  return { marks: marks.filter((m) => m !== last), line: last.line, seek: Math.max(0, hundredth(last.time - 3)) };
 }
 
 /** Marks point at line positions, so they survive an edit only when the sheet keeps the same lines. */
@@ -72,8 +85,6 @@ export function fillMarks(lines: number[], marks: AudioMark[]): AudioMark[] {
   return out;
 }
 
-const hundredth = (time: number) => Math.round(time * 100) / 100;
-
 /** Types the exact second of a line. Null when it would not stay between the line above and the line below. */
 export function editMark(marks: AudioMark[], line: number, time: number): AudioMark[] | null {
   const at = hundredth(time);
@@ -95,11 +106,11 @@ export function shiftMarks(marks: AudioMark[], seconds: number): AudioMark[] {
   return marks.map((m) => ({ line: m.line, time: hundredth(m.time + delta) }));
 }
 
-/** 83.5 → "1:23,5", the way a mark's time is shown and typed. */
+/** 83.5 → "1:23,50", the way a mark's time is shown and typed: as exact as it is stored. */
 export function formatMarkTime(time: number): string {
-  const tenths = Math.round(Math.max(0, time) * 10);
-  const seconds = (tenths % 600) / 10;
-  return `${Math.floor(tenths / 600)}:${seconds < 10 ? '0' : ''}${seconds.toFixed(1).replace('.', ',')}`;
+  const hundredths = Math.round(Math.max(0, time) * 100);
+  const seconds = (hundredths % 6000) / 100;
+  return `${Math.floor(hundredths / 6000)}:${seconds < 10 ? '0' : ''}${seconds.toFixed(2).replace('.', ',')}`;
 }
 
 /** Reads "1:23,5", "1:23" or plain seconds such as "83.5"; null when it is not a time. */

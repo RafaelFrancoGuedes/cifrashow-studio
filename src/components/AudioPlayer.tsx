@@ -26,6 +26,8 @@ type AudioContextValue = {
   toggle: (song?: Song) => void;
   close: () => void;
   seek: (seconds: number) => void;
+  /** The audio's own clock at this instant. `currentTime` only follows it a few times per second, for display. */
+  now: () => number;
   /** The song of the open sheet: its player stays on screen, ready, before anything is loaded. */
   offered: Song | null;
   offer: (song: Song | null) => void;
@@ -56,6 +58,16 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const objectUrl = useRef('');
   const request = useRef(0);
   const autoplay = useRef(false);
+  // YouTube reports its position only now and then; between reports the clock is carried forward.
+  const youtubeClock = useRef({ time: 0, at: 0, playing: false });
+  const kind = useRef<Media['kind'] | null>(null); kind.current = media?.kind ?? null;
+  const rateRef = useRef(rate); rateRef.current = rate;
+  const now = useCallback(() => {
+    if (kind.current === null) return 0;
+    if (kind.current !== 'youtube') return audioRef.current?.currentTime ?? 0;
+    const clock = youtubeClock.current;
+    return clock.time + (clock.playing ? Math.min(1.5, (performance.now() - clock.at) / 1000) * rateRef.current : 0);
+  }, []);
 
   const youtubeCommand = useCallback((func: string, args: unknown[] = []) => {
     youtubeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
@@ -69,6 +81,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = '';
     if (audioRef.current) audioRef.current.playbackRate = 1;
+    youtubeClock.current = { time: 0, at: 0, playing: false };
     setMedia(null); setPlaying(false); setLoading(false); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false); setRateState(1);
   }, [youtubeCommand]);
 
@@ -93,6 +106,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     youtubeCommand('pauseVideo');
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = '';
+    youtubeClock.current = { time: 0, at: 0, playing: false };
     setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false); setRateState(1);
     setMedia({ song, kind: 'file', src: '', label: 'Preparando áudio', offline: false });
     void (async () => {
@@ -136,18 +150,18 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         const info = data?.info;
         if (!info || typeof info !== 'object') return;
-        if (typeof info.currentTime === 'number') setCurrentTime(info.currentTime);
+        if (typeof info.currentTime === 'number') { youtubeClock.current = { ...youtubeClock.current, time: info.currentTime, at: performance.now() }; setCurrentTime(info.currentTime); }
         if (typeof info.duration === 'number') setDuration(info.duration);
         if (typeof info.playerState === 'number') {
+          youtubeClock.current = { time: now(), at: performance.now(), playing: info.playerState === 1 };
           setPlaying(info.playerState === 1);
-          if (info.playerState === 0) setPlaying(false);
         }
       } catch { /* YouTube also emits unrelated messages. */ }
     };
     window.addEventListener('message', receive);
     const timer = window.setInterval(() => youtubeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: media.song.id }), origin), 1000);
     return () => { window.removeEventListener('message', receive); window.clearInterval(timer); };
-  }, [media?.kind, media?.videoId, media?.song.id]);
+  }, [media?.kind, media?.videoId, media?.song.id, now]);
 
   const toggle = useCallback((song?: Song) => {
     if (song && media?.song.id !== song.id) { open(song); return; }
@@ -166,12 +180,12 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   const seek = (seconds: number) => {
     if (!media || !Number.isFinite(seconds)) return;
-    if (media.kind === 'youtube') youtubeCommand('seekTo', [seconds, true]);
+    if (media.kind === 'youtube') { youtubeCommand('seekTo', [seconds, true]); youtubeClock.current = { ...youtubeClock.current, time: seconds, at: performance.now() }; }
     else if (audioRef.current) audioRef.current.currentTime = seconds;
     setCurrentTime(seconds);
   };
 
-  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, offered, offer, rate, setRate }}>
+  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, now, offered, offer, rate, setRate }}>
     {children}
     <audio
       ref={audioRef}
