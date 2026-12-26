@@ -20,7 +20,7 @@ function Show() {
   const { id } = Route.useParams(); const nav = useNavigate();
   const list = useStore((s) => s.setlists.find((x) => x.id === id)); const all = useStore((s) => s.songs); const { flats, fontSize } = useStore((s) => s.settings);
   const songs = useMemo(() => list?.songIds.map((sid) => all.find((s) => s.id === sid)).filter((s): s is Song => !!s) ?? [], [list, all]);
-  const [i, setI] = useState(0); const [playing, setPlaying] = useState(false); const [voice, setVoice] = useState(false); const [picker, setPicker] = useState(false); const [manual, setManual] = useState<number | null>(null); const [clock, setClock] = useState(''); const [hint, setHint] = useState(false);
+  const [i, setI] = useState(0); const [playing, setPlaying] = useState(false); const [voice, setVoice] = useState(false); const [picker, setPicker] = useState(false); const [manual, setManual] = useState<number | null>(null); const [clock, setClock] = useState('');
   const fitted = useRef(Math.max(22, fontSize + 5)); const page = useRef<HTMLElement>(null);
   const song = songs[i];
   const [bars, setBars] = useState(false);
@@ -37,7 +37,6 @@ function Show() {
   useVoiceFollow(voice && !!song, song ? sheetFor(song, flats) : '', song?.id ?? '', (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
   useAudioFollow(song, !playing && !voice, song ? sheetFor(song, flats) : '');
   usePageSwipe(page, { enabled: !!song, canPrev: i > 0, canNext: i < songs.length - 1, onTurn: (d) => go(d) });
-  useEffect(() => { try { if (localStorage.getItem('cifrashow:swipe-hint')) return; localStorage.setItem('cifrashow:swipe-hint', '1'); } catch { return; } setHint(true); const t = setTimeout(() => setHint(false), 5000); return () => clearTimeout(t); }, []);
   const resize = (d: number) => setManual(Math.max(16, Math.min(56, Math.round((manual ?? fitted.current) + d))));
   useEffect(() => { const t = () => setClock(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })); t(); const x = setInterval(t, 30000); return () => clearInterval(x); }, []);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.target instanceof HTMLInputElement) return; if (['ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); go(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(-1); } if (e.key === ' ') { e.preventDefault(); setPlaying((p) => !p); } }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [songs.length]);
@@ -64,7 +63,6 @@ function Show() {
     {following && <div aria-hidden className="pointer-events-none fixed right-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 text-right opacity-[var(--turn-next,0)]"><p className="text-xs font-bold text-muted-foreground">Próxima</p><p className="truncate text-lg font-extrabold">{following.title}</p></div>}
     {previous && <div aria-hidden className="pointer-events-none fixed left-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 opacity-[var(--turn-prev,0)]"><p className="text-xs font-bold text-muted-foreground">Anterior</p><p className="truncate text-lg font-extrabold">{previous.title}</p></div>}
     <main ref={page} data-testid="show-page" className="w-full touch-pan-y select-none px-3 py-4 will-change-transform sm:px-6 lg:px-10"><p className="mb-3 text-sm text-muted-foreground">{song.artist}{song.capo ? ` · Capo ${song.capo}` : ''}</p><ChordSheet content={content} fontSize={manual ?? fitted.current} {...(manual === null ? { fit: { min: 15, max: 44, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} /></main>
-    {hint && songs.length > 1 && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-36 z-40 mx-auto w-fit rounded-full border bg-card px-4 py-2 text-sm font-semibold">Deslize para o lado para trocar de música</div>}
     <ScrollControls label="Controles do show" playing={playing} voice={voice} speed={song.scrollSpeed} onPlay={() => { setVoice(false); setPlaying(!playing); }} onVoice={() => { setPlaying(false); setVoice(!voice); }} onSpeed={(speed) => patch({ scrollSpeed: speed })}
       before={<Button size="icon" className="size-9 shrink-0 rounded-lg" variant="secondary" aria-label="Anterior" onClick={() => go(-1)} disabled={i === 0}><ChevronLeft /></Button>}
       after={<Button size="icon" className="size-9 shrink-0 rounded-lg" variant="secondary" aria-label="Próxima" onClick={() => go(1)} disabled={i === songs.length - 1}><ChevronRight /></Button>}
