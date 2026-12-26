@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Gauge, ListMusic, Maximize2, Mic, Minus, Pause, Play, Plus, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListMusic, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Slider } from '@/components/ui/slider';
+import { ScrollControls } from '@/components/cifra/ScrollControls';
 import { ChordSheet } from '@/components/cifra/ChordSheet';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { actions, useStore, type Song } from '@/lib/store';
@@ -13,7 +13,7 @@ import { voiceStopMessage } from '@/lib/voice-follow';
 import { BandControl, useBandLeader } from '@/components/BandSession';
 import { initialBandState } from '@/lib/band-session';
 import { toast } from 'sonner';
-import { AudioPlayButton } from '@/components/AudioPlayer';
+import { useShowAudio } from '@/hooks/use-show-audio';
 import { useAudioFollow } from '@/hooks/use-audio-follow';
 export const Route = createFileRoute('/show/$id')({ head: () => ({ meta: [{ title: 'Modo Show — CifraShow' }, { name: 'description', content: 'Tela cheia para tocar o repertório em sequência.' }, { property: 'og:title', content: 'Modo Show — CifraShow' }, { property: 'og:description', content: 'Cifras grandes, rolagem e controles para palco.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Show });
 function Show() {
@@ -23,6 +23,9 @@ function Show() {
   const [i, setI] = useState(0); const [playing, setPlaying] = useState(false); const [voice, setVoice] = useState(false); const [picker, setPicker] = useState(false); const [manual, setManual] = useState<number | null>(null); const [clock, setClock] = useState(''); const [hint, setHint] = useState(false);
   const fitted = useRef(Math.max(22, fontSize + 5)); const page = useRef<HTMLElement>(null);
   const song = songs[i];
+  const [bars, setBars] = useState(false);
+  useShowAudio(song);
+  useEffect(() => { setBars(false); }, [song?.id]);
   const repertoires = useStore((s) => s.setlists);
   const bandState = useMemo(() => song ? { ...initialBandState(song, list?.name ?? "Show", songs, i, flats), playing, voice } : null, [song, list?.name, songs, i, flats, playing, voice]);
   useBandLeader(bandState);
@@ -44,30 +47,28 @@ function Show() {
   // Changes made on stage are saved to the song, so the reader and every setlist show the same settings.
   const patch = (p: Partial<Song>) => actions.patchSong(song.id, p);
   const previous = songs[i - 1];
-  return <div className="relative min-h-screen overflow-x-clip bg-background pb-44 text-foreground"><header className="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/95 px-3 py-2 backdrop-blur"><Button variant="ghost" size="icon" aria-label="Sair do show" onClick={() => { if (confirm('Sair do Modo Show?')) void nav({ to: '/setlist/$id', params: { id } }); }}><X /></Button><div className="min-w-0 flex-1"><p className="text-xs font-bold text-muted-foreground">MÚSICA {i + 1} DE {songs.length} · {clock}</p><h1 className="truncate text-xl font-extrabold">{song.title}</h1></div><span className="font-mono text-lg font-bold text-chord">{transposeChord(song.key, song.transpose, flats)}</span><AudioPlayButton song={song} /><Button size="icon" variant="ghost" aria-label="Lista do show" onClick={() => setPicker(true)}><ListMusic /></Button></header>
+  return <div className="relative min-h-screen overflow-x-clip bg-background pb-28 text-foreground"><header className="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/95 px-2 py-2 backdrop-blur"><Button variant="ghost" size="icon" className="size-9 shrink-0" aria-label="Sair do show" onClick={() => { if (confirm('Sair do Modo Show?')) void nav({ to: '/setlist/$id', params: { id } }); }}><X /></Button><div className="min-w-0 flex-1"><p className="text-[10px] font-bold text-muted-foreground">MÚSICA {i + 1} DE {songs.length} · {clock}</p><h1 className="truncate text-lg font-extrabold leading-tight">{song.title}</h1></div><span className="shrink-0 rounded-md bg-secondary px-2 py-1 font-mono text-sm font-bold text-chord">{transposeChord(song.key, song.transpose, flats)}</span><Button size="icon" variant="ghost" className="size-9 shrink-0" aria-label="Lista do show" onClick={() => setPicker(true)}><ListMusic /></Button></header>
     {bandState && <BandControl state={bandState} />}
+    {bars && <div className="flex flex-wrap items-center gap-2 border-b bg-surface px-3 py-2 text-sm">
+      <span className="font-semibold">Tom</span>
+      <Button size="icon" className="size-9" variant="outline" aria-label="Baixar tom" onClick={() => patch({ transpose: song.transpose - 1 })}><Minus /></Button>
+      <span className="font-mono font-bold text-chord">{transposeChord(song.key, song.transpose, flats)}</span>
+      <Button size="icon" className="size-9" variant="outline" aria-label="Subir tom" onClick={() => patch({ transpose: song.transpose + 1 })}><Plus /></Button>
+      <Button size="icon" className="size-9" variant="outline" aria-label="Diminuir fonte" onClick={() => resize(-2)}>A−</Button>
+      <Button size="icon" className="size-9" variant="outline" aria-label="Aumentar fonte" onClick={() => resize(2)}>A+</Button>
+      <Button size="sm" className="h-9" variant={manual === null ? 'default' : 'secondary'} aria-pressed={manual === null} aria-label="Ajustar à tela" onClick={() => setManual(null)}><Maximize2 /> Ajustar à tela</Button>
+    </div>}
+    <button type="button" aria-expanded={bars} onClick={() => setBars(!bars)} className="flex h-9 w-full items-center justify-center gap-1 border-b bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground">
+      {bars ? <><ChevronUp className="size-4" /> Recolher menu</> : <><ChevronDown className="size-4" /> Mostrar menu</>}
+    </button>
     {following && <div aria-hidden className="pointer-events-none fixed right-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 text-right opacity-[var(--turn-next,0)]"><p className="text-xs font-bold text-muted-foreground">Próxima</p><p className="truncate text-lg font-extrabold">{following.title}</p></div>}
     {previous && <div aria-hidden className="pointer-events-none fixed left-3 top-1/2 z-20 max-w-[45vw] -translate-y-1/2 rounded-xl border bg-card px-4 py-3 opacity-[var(--turn-prev,0)]"><p className="text-xs font-bold text-muted-foreground">Anterior</p><p className="truncate text-lg font-extrabold">{previous.title}</p></div>}
-    <main ref={page} data-testid="show-page" className="w-full touch-pan-y select-none px-4 py-4 will-change-transform sm:px-8"><p className="mb-4 text-muted-foreground">{song.artist}{song.capo ? ` · Capo ${song.capo}` : ''}</p><ChordSheet content={content} fontSize={manual ?? fitted.current} {...(manual === null ? { fit: { min: 15, max: 44, reserve: 210 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} /></main>
+    <main ref={page} data-testid="show-page" className="w-full touch-pan-y select-none px-3 py-4 will-change-transform sm:px-6 lg:px-10"><p className="mb-3 text-sm text-muted-foreground">{song.artist}{song.capo ? ` · Capo ${song.capo}` : ''}</p><ChordSheet content={content} fontSize={manual ?? fitted.current} {...(manual === null ? { fit: { min: 15, max: 44, reserve: 150 } } : {})} onLayout={(l) => { fitted.current = l.fontSize; }} /></main>
     {hint && songs.length > 1 && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-36 z-40 mx-auto w-fit rounded-full border bg-card px-4 py-2 text-sm font-semibold">Deslize para o lado para trocar de música</div>}
-    <nav className="fixed inset-x-2 bottom-2 z-40 mx-auto max-w-3xl rounded-2xl border bg-card p-1.5 sm:p-2" aria-label="Controles do show">
-      <div className="flex items-center gap-3 px-2 pb-2 pt-1">
-        <Gauge className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <Slider aria-label="Velocidade da rolagem" min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => patch({ scrollSpeed: v ?? 1 })} className="flex-1" />
-        <span className="w-10 shrink-0 text-right font-mono text-sm font-bold">{song.scrollSpeed.toFixed(1)}x</span>
-      </div>
-      <div className="flex items-center justify-between gap-0.5 sm:gap-1">
-      <Button size="icon" className="size-10 sm:size-12" variant="secondary" aria-label="Anterior" onClick={() => go(-1)} disabled={i === 0}><ChevronLeft /></Button>
-      <Button size="icon" className="size-8 sm:size-10" variant="ghost" aria-label="Baixar tom" onClick={() => patch({ transpose: song.transpose - 1 })}>−½</Button>
-      <Button size="icon" className="size-8 sm:size-10" variant="ghost" aria-label="Subir tom" onClick={() => patch({ transpose: song.transpose + 1 })}>+½</Button>
-      <Button size="icon" className="size-12 sm:size-14" aria-label={playing ? 'Pausar rolagem' : 'Iniciar rolagem'} onClick={() => { setVoice(false); setPlaying(!playing); }}>{playing ? <Pause /> : <Play />}</Button>
-      <Button size="icon" className={voice ? 'size-10 animate-pulse sm:size-12' : 'size-10 sm:size-12'} variant={voice ? 'default' : 'secondary'} aria-pressed={voice} aria-label="Rolar pela voz" onClick={() => { setPlaying(false); setVoice(!voice); }}><Mic /></Button>
-      <Button size="icon" className="size-8 sm:size-10" variant="ghost" aria-label="Diminuir fonte" onClick={() => resize(-2)}><Minus /></Button>
-      <Button size="icon" className="size-8 sm:size-10" variant="ghost" aria-label="Aumentar fonte" onClick={() => resize(2)}><Plus /></Button>
-      <Button size="icon" className="size-8 sm:size-10" variant={manual === null ? 'secondary' : 'ghost'} aria-pressed={manual === null} aria-label="Ajustar à tela" onClick={() => setManual(null)}><Maximize2 /></Button>
-      <Button size="icon" className="size-10 sm:size-12" variant="secondary" aria-label="Próxima" onClick={() => go(1)} disabled={i === songs.length - 1}><ChevronRight /></Button>
-      </div>
-    </nav>
+    <ScrollControls label="Controles do show" playing={playing} voice={voice} speed={song.scrollSpeed} onPlay={() => { setVoice(false); setPlaying(!playing); }} onVoice={() => { setPlaying(false); setVoice(!voice); }} onSpeed={(speed) => patch({ scrollSpeed: speed })}
+      before={<Button size="icon" className="size-9 shrink-0 rounded-lg" variant="secondary" aria-label="Anterior" onClick={() => go(-1)} disabled={i === 0}><ChevronLeft /></Button>}
+      after={<Button size="icon" className="size-9 shrink-0 rounded-lg" variant="secondary" aria-label="Próxima" onClick={() => go(1)} disabled={i === songs.length - 1}><ChevronRight /></Button>}
+    />
     <Drawer open={picker} onOpenChange={setPicker}><DrawerContent><DrawerHeader><DrawerTitle>Ir para música</DrawerTitle></DrawerHeader><div className="max-h-[60vh] overflow-auto px-4 pb-8"><h2 className="py-2 font-bold">{list.name}</h2>{songs.map((s, n) => <button key={s.id} className="flex min-h-14 w-full items-center gap-3 border-b text-left" onClick={() => { setI(n); setPicker(false); setPlaying(false); window.scrollTo({ top: 0 }); }}><b className="w-8 font-mono">{n + 1}</b>{s.title}</button>)}<h2 className="pb-2 pt-6 font-bold">Trocar repertório</h2>{repertoires.filter((r) => r.id !== id && r.songIds.length > 0).map((r) => <Link key={r.id} to="/show/$id" params={{ id: r.id }} className="flex min-h-14 items-center gap-3 border-b font-semibold" onClick={() => { setI(0); setPicker(false); setPlaying(false); window.scrollTo({ top: 0 }); }}><ListMusic />{r.name}</Link>)}</div></DrawerContent></Drawer>
   </div>;
 }

@@ -211,9 +211,9 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
   const show = path.startsWith('/show/');
   const reader = path.startsWith('/cifra/') || path === '/ver';
   const shell = path === '/' || path === '/buscar' || path.startsWith('/setlist') || path === '/praticar' || path === '/conta';
-  const position = show ? 'bottom-36' : reader ? 'bottom-[3.75rem]' : shell ? 'bottom-20 md:bottom-4' : 'bottom-4';
+  const position = show || reader ? 'bottom-[3.75rem]' : shell ? 'bottom-20 md:bottom-4' : 'bottom-4';
   const label = media ? `${media.label}${media.offline ? ' · offline' : ''}` : 'Áudio de apoio';
-  return <aside aria-label="Player de áudio" className={cn('fixed inset-x-3 z-40 mx-auto max-w-xl rounded-2xl border bg-card/95 p-1.5 shadow-[var(--shadow-soft)] backdrop-blur md:left-auto md:right-4 md:mx-0 md:w-[28rem]', position)}>
+  return <aside aria-label="Player de áudio" className={cn('fixed inset-x-3 z-40 mx-auto max-w-xl rounded-2xl border bg-card/95 p-1.5 shadow-[var(--shadow-soft)] backdrop-blur', !show && !reader && 'md:left-auto md:right-4 md:mx-0 md:w-[28rem]', position)}>
     {media?.kind === 'youtube' && media.videoId && <div className={cn('overflow-hidden rounded-xl bg-background', expanded ? 'mb-1.5 aspect-video' : 'absolute h-px w-px opacity-0')}>
       <iframe
         ref={youtubeRef}

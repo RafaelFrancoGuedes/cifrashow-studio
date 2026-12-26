@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Eraser, Headphones, Heart, ListPlus, Minus, Pause, Pencil, Play, Plus, Columns2, Maximize2, Mic, RotateCcw, Timer, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Eraser, Headphones, Heart, ListPlus, Minus, Pencil, Plus, Columns2, Maximize2, RotateCcw, Timer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import { ScrollControls } from "@/components/cifra/ScrollControls";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -137,12 +137,7 @@ function CifraPage() {
         </div>
       </article>
 
-      {syncing ? <AudioSyncBar song={song} content={content} onDone={() => { setSyncing(false); if (song.audioMarks?.length && song.catalogId) void share(song.id); }} /> : <div role="group" aria-label="Rolagem da cifra" className="fixed inset-x-3 bottom-2 z-30 mx-auto flex max-w-xl items-center gap-2 rounded-2xl border bg-card/95 p-1.5 pr-3 shadow-[var(--shadow-soft)] backdrop-blur">
-        <Button size="icon" className="size-9 shrink-0 rounded-lg" onClick={() => { setVoice(false); setPlaying(!playing); }} aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}>{playing ? <Pause /> : <Play />}</Button>
-        <Button size="icon" variant={voice ? "default" : "secondary"} className={cn("size-9 shrink-0 rounded-lg", voice && "animate-pulse")} aria-pressed={voice} aria-label="Rolar pela voz" onClick={() => { setPlaying(false); setVoice(!voice); }}><Mic /></Button>
-        <Slider aria-label="Velocidade da rolagem" min={0.5} max={3} step={0.1} value={[song.scrollSpeed]} onValueChange={([v]) => p({ scrollSpeed: v ?? 1 })} className="flex-1" />
-        <span className="w-9 shrink-0 text-right font-mono text-xs">{song.scrollSpeed.toFixed(1)}x</span>
-      </div>}
+      {syncing ? <AudioSyncBar song={song} content={content} onDone={() => { setSyncing(false); if (song.audioMarks?.length && song.catalogId) void share(song.id); }} /> : <ScrollControls label="Rolagem da cifra" playing={playing} voice={voice} speed={song.scrollSpeed} onPlay={() => { setVoice(false); setPlaying(!playing); }} onVoice={() => { setPlaying(false); setVoice(!voice); }} onSpeed={(speed) => p({ scrollSpeed: speed })} />}
 
     </div>
   );

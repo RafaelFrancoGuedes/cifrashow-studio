@@ -8,3 +8,6 @@
 - [x] Adicionar controles do líder, entrada do convidado e compartilhamento.
 - [x] Preparar app instalável e conferir a sessão em dois aparelhos simulados.
 - [x] Abrir o app publicado sem internet com as músicas baixadas (conferido na versão de publicação).
+
+- [x] Compactar o Modo Show com os mesmos controles da cifra e menu recolhido.
+- [x] Conferir no celular, tablet e computador músicas com e sem áudio e fechamento ao trocar/sair (105 testes passando).
