@@ -155,6 +155,64 @@ export type Database = {
         }
         Relationships: []
       }
+      song_vs: {
+        Row: {
+          artist: string
+          bpm: number | null
+          catalog_id: string | null
+          created_at: string
+          deleted: boolean
+          duration_seconds: number
+          id: string
+          original_key: string
+          owner_id: string | null
+          rights_accepted_at: string | null
+          song_id: string | null
+          source: string
+          status: string
+          title: string
+          updated_at: string
+          visibility: string
+        }
+        ComputedFields: never
+        Insert: {
+          artist?: string
+          bpm?: number | null
+          catalog_id?: string | null
+          created_at?: string
+          deleted?: boolean
+          duration_seconds?: number
+          id?: string
+          original_key?: string
+          owner_id?: string | null
+          rights_accepted_at?: string | null
+          song_id?: string | null
+          source?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          visibility?: string
+        }
+        Update: {
+          artist?: string
+          bpm?: number | null
+          catalog_id?: string | null
+          created_at?: string
+          deleted?: boolean
+          duration_seconds?: number
+          id?: string
+          original_key?: string
+          owner_id?: string | null
+          rights_accepted_at?: string | null
+          song_id?: string | null
+          source?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          visibility?: string
+        }
+        Relationships: []
+      }
       songs: {
         Row: {
           data: NonNullable<Json>
@@ -179,6 +237,60 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      vs_stems: {
+        Row: {
+          channel_key: string
+          checksum: string | null
+          created_at: string
+          duration_seconds: number
+          format: string
+          id: string
+          label: string
+          sample_rate: number | null
+          size_bytes: number
+          sort_order: number
+          storage_path: string
+          vs_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_key?: string
+          checksum?: string | null
+          created_at?: string
+          duration_seconds?: number
+          format: string
+          id?: string
+          label: string
+          sample_rate?: number | null
+          size_bytes: number
+          sort_order?: number
+          storage_path: string
+          vs_id: string
+        }
+        Update: {
+          channel_key?: string
+          checksum?: string | null
+          created_at?: string
+          duration_seconds?: number
+          format?: string
+          id?: string
+          label?: string
+          sample_rate?: number | null
+          size_bytes?: number
+          sort_order?: number
+          storage_path?: string
+          vs_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vs_stems_vs_id_fkey"
+            columns: ["vs_id"]
+            isOneToOne: false
+            referencedRelation: "song_vs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

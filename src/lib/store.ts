@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { formatChordContent } from './chord-format';
 import type { SimplifyLevel } from './chords';
 import type { AudioMark } from './audio-sync';
+import type { AudioSource, VsPrefs } from './vs';
 
 export type Song = {
   id: string; title: string; artist: string; key: string; capo: number; bpm: number;
@@ -24,8 +25,16 @@ export type Song = {
   localAudioSize?: number;
   /** When each line starts in the song's audio; drives the scrolling that follows the playback. */
   audioMarks?: AudioMark[];
+  /** Main multitrack (VS) linked to this song; its channels live in the account's private VS storage. */
+  vsId?: string;
+  /** Mixer, key and speed chosen for this song's VS. */
+  vsPrefs?: VsPrefs;
+  /** Which audio the musician chose to play when the song has more than one. */
+  audioSource?: AudioSource;
 };
-export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; updatedAt: number };
+export type Setlist = { id: string; name: string; date?: string; place?: string; notes?: string; songIds: string[]; updatedAt: number;
+  /** Kind of event this setlist is for (barzinho, casamento, louvor…). */
+  occasion?: string };
 export type Theme = "claro" | "escuro" | "palco";
 /** fit: the sheet sizes itself to the screen width (default on); off uses fontSize, optionally in two columns. */
 export type Settings = { theme: Theme; flats: boolean; fontSize: number; fit?: boolean; columns?: boolean };
