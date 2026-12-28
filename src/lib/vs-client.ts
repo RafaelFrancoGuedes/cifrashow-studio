@@ -1251,6 +1251,10 @@ interface VsOfflineManifest {
   stemIds: string[];
   sizeBytes: number;
   cachedAt: string;
+  /** Full metadata so the downloaded VS can be listed and played with no
+   * network and no confirmed session — only what is on the device. */
+  vs?: VsRecord;
+  stems?: VsStemRecord[];
 }
 
 async function readManifest(
@@ -1467,6 +1471,8 @@ export async function cacheVsOffline(
       stemIds: stems.map((stem) => stem.id),
       sizeBytes,
       cachedAt: new Date().toISOString(),
+      vs,
+      stems,
     });
   } catch (error) {
     for (const key of addedKeys) {
@@ -1570,4 +1576,56 @@ export async function isVsOffline(
     }
   }
   return false;
+}
+
+/**
+ * Rebuilds a downloaded VS from this device alone (Cache Storage manifest,
+ * or the per-stem headers for copies saved before the manifest carried
+ * metadata). Lets the panel list and play an own/downloaded VS offline,
+ * with no network and no confirmed session. Null when not downloaded.
+ */
+export async function getOfflineVs(vsId: string): Promise<SongVsWithStems | null> {
+  if (!vsId?.trim()) return null;
+  const cache = await openVsCache();
+  if (!cache) return null;
+  if (!(await isVsOffline(vsId))) return null;
+
+  const manifest = await readManifest(cache, vsId);
+  if (manifest?.vs && manifest.stems && manifest.stems.length > 0) {
+    return { vs: manifest.vs, stems: manifest.stems };
+  }
+
+  const stems: VsStemRecord[] = [];
+  for (const request of await cache.keys()) {
+    const parsed = parseCacheKey(request.url);
+    if (!parsed || parsed.vsId !== vsId || parsed.stemId === MANIFEST_STEM_ID) continue;
+    const response = await cache.match(request);
+    if (!response) continue;
+    const label = response.headers.get('X-Stem-Label');
+    stems.push({
+      id: parsed.stemId,
+      vsId,
+      channelKey: response.headers.get('X-Channel-Key') ?? 'outro',
+      label: label ? decodeURIComponent(label) : parsed.stemId,
+      sortOrder: stems.length,
+      storagePath: '',
+      format: null,
+      sizeBytes: Number(response.headers.get('X-Size-Bytes')) || null,
+      durationSeconds: null,
+      sampleRate: null,
+      checksum: null,
+      createdAt: response.headers.get('X-Cached-At') ?? '',
+    });
+  }
+  if (stems.length === 0) return null;
+  return {
+    vs: {
+      id: vsId, ownerId: '', songId: '', catalogId: null,
+      title: 'VS baixado neste aparelho', artist: null, originalKey: null,
+      bpm: null, durationSeconds: null, source: 'offline',
+      visibility: 'private', status: 'ready', rightsAcceptedAt: null,
+      deleted: false, createdAt: manifest?.cachedAt ?? '', updatedAt: manifest?.cachedAt ?? '',
+    },
+    stems,
+  };
 }

@@ -127,6 +127,7 @@ import {
   audioDuration,
   cacheVsOffline,
   deleteVs,
+  getOfflineVs,
   isVsOffline,
   listSongVs,
   removeVsOffline,
@@ -802,6 +803,25 @@ export function VsPanel({ song }: { song: Song }) {
         setOfflineMap(Object.fromEntries(offlineEntries))
         return list
       } catch (loadError) {
+        // Offline (or session unconfirmed): a VS already downloaded to this
+        // device must still list and play — rebuild it from local cache.
+        const downloaded = song.vsId ? await getOfflineVs(song.vsId).catch(() => null) : null
+        if (downloaded) {
+          const item: VsListItem = {
+            id: downloaded.vs.id,
+            name: downloaded.vs.title || 'VS baixado neste aparelho',
+            ...(downloaded.vs.originalKey ? { originalKey: downloaded.vs.originalKey } : {}),
+            bpm: downloaded.vs.bpm,
+            totalSizeBytes: downloaded.stems.reduce((sum, s) => sum + (s.sizeBytes ?? 0), 0) || null,
+            durationSec: downloaded.vs.durationSeconds,
+            stems: downloaded.stems,
+            raw: downloaded.vs,
+          }
+          setItems([item])
+          setOfflineMap({ [item.id]: true })
+          setAuthRequired(false)
+          return [item]
+        }
         if (isAuthError(loadError)) {
           setAuthRequired(true)
           setItems([])
@@ -815,7 +835,7 @@ export function VsPanel({ song }: { song: Song }) {
         setListLoading(false)
       }
     },
-    [song.id],
+    [song.id, song.vsId],
   )
 
   useEffect(() => {
