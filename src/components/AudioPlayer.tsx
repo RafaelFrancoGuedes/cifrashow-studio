@@ -5,11 +5,14 @@ import { Button } from './ui/button';
 import { resolveAudioFile } from '@/lib/audio-files';
 import { formatAudioTime, hasAudioSupport, parseAudioLink } from '@/lib/audio-support';
 import type { Song } from '@/lib/store';
+import { VsEngine } from '@/lib/vs-engine';
+import { downloadStemBuffers, type VsRecord, type VsStemRecord } from '@/lib/vs-client';
+import { channelGains, cleanPrefs, vsDisplayTranspose, type VsPrefs } from '@/lib/vs';
 import { cn } from '@/lib/utils';
 
 type Media = {
   song: Song;
-  kind: 'file' | 'youtube' | 'direct';
+  kind: 'file' | 'youtube' | 'direct' | 'vs';
   src: string;
   videoId?: string;
   label: string;
@@ -33,6 +36,10 @@ type AudioContextValue = {
   offer: (song: Song | null) => void;
   rate: number;
   setRate: (rate: number) => void;
+  openVs: (song: Song, vs: VsRecord, stems: VsStemRecord[]) => void;
+  vsState: { vsId: string; songId: string; stems: { id: string; channelKey: string; label: string }[]; prefs: VsPrefs; setPrefs: (p: VsPrefs) => void; master: number; setMaster: (n: number) => void; pitchSupported: boolean } | null;
+  /** Effective sheet transpose while a VS plays (aligned to the VS key, never double-transposed). */
+  vsDisplayShift: number | null;
 };
 const AudioContext = createContext<AudioContextValue | null>(null);
 
@@ -62,8 +69,13 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const youtubeClock = useRef({ time: 0, at: 0, playing: false });
   const kind = useRef<Media['kind'] | null>(null); kind.current = media?.kind ?? null;
   const rateRef = useRef(rate); rateRef.current = rate;
+  const engineRef = useRef<VsEngine | null>(null);
+  const [vsState, setVsState] = useState<AudioContextValue['vsState']>(null);
+  const [vsDisplayShift, setVsDisplayShift] = useState<number | null>(null);
+  const vsPrefsRef = useRef<VsPrefs>(cleanPrefs(undefined));
   const now = useCallback(() => {
     if (kind.current === null) return 0;
+    if (kind.current === 'vs') return engineRef.current?.now() ?? 0;
     if (kind.current !== 'youtube') return audioRef.current?.currentTime ?? 0;
     const clock = youtubeClock.current;
     return clock.time + (clock.playing ? Math.min(1.5, (performance.now() - clock.at) / 1000) * rateRef.current : 0);
@@ -71,6 +83,13 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   const youtubeCommand = useCallback((func: string, args: unknown[] = []) => {
     youtubeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
+  }, []);
+
+  // Single VS teardown: stop(), open() and openVs() all go through here so a
+  // VS never keeps sounding (or shifting the sheet) under another audio.
+  const clearVs = useCallback(() => {
+    engineRef.current?.dispose(); engineRef.current = null;
+    setVsState(null); setVsDisplayShift(null);
   }, []);
 
   const stop = useCallback(() => {
@@ -82,8 +101,9 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     objectUrl.current = '';
     if (audioRef.current) audioRef.current.playbackRate = 1;
     youtubeClock.current = { time: 0, at: 0, playing: false };
+    clearVs();
     setMedia(null); setPlaying(false); setLoading(false); setError(''); setCurrentTime(0); setDuration(0); setExpanded(false); setRateState(1);
-  }, [youtubeCommand]);
+  }, [youtubeCommand, clearVs]);
 
   // The audio belongs to the screen it was started on: leaving the song or changing screens closes it.
   const path = useRouterState({ select: (state) => state.location.pathname });
@@ -92,6 +112,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(() => { stop(); offer(null); }, [stop]);
   const setRate = useCallback((next: number) => {
+    if (kind.current === 'vs') engineRef.current?.setRate(next);
     if (audioRef.current) audioRef.current.playbackRate = next;
     youtubeCommand('setPlaybackRate', [next]);
     setRateState(next);
@@ -104,6 +125,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     autoplay.current = true;
     audioRef.current?.pause();
     youtubeCommand('pauseVideo');
+    clearVs();
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = '';
     youtubeClock.current = { time: 0, at: 0, playing: false };
@@ -131,11 +153,62 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         setError(cause instanceof Error ? cause.message : 'Não foi possível abrir este áudio.');
       }
     })();
-  }, [youtubeCommand]);
+  }, [youtubeCommand, clearVs]);
+
+
+  const openVs = useCallback((song: Song, vs: VsRecord, stems: VsStemRecord[]) => {
+    const id = ++request.current;
+    autoplay.current = true;
+    audioRef.current?.pause(); youtubeCommand('pauseVideo');
+    clearVs();
+    setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(vs.durationSeconds || 0); setExpanded(true);
+    const prefs = cleanPrefs(song.vsPrefs); vsPrefsRef.current = prefs; setRateState(prefs.rate);
+    setMedia({ song, kind: 'vs', src: '', label: `VS multipista · ${stems.length} canais`, offline: false });
+    void (async () => {
+      try {
+        const buffers = await downloadStemBuffers(stems);
+        if (request.current !== id) return;
+        const engine = new VsEngine(); engineRef.current = engine;
+        const { duration } = await engine.load(buffers);
+        if (request.current !== id) { engine.dispose(); if (engineRef.current === engine) engineRef.current = null; return; }
+        engine.setSemitones(prefs.semitones); engine.setRate(prefs.rate); engine.setMaster(prefs.master ?? 1);
+        const gains = channelGains(stems.map((s) => s.id), prefs);
+        for (const s of stems) engine.setGain(s.id, gains[s.id] ?? 1);
+        engine.onEnded = () => setPlaying(false);
+        const applyPrefs = (next: VsPrefs) => {
+          const clean = cleanPrefs(next); vsPrefsRef.current = clean;
+          engine.setSemitones(clean.semitones); engine.setRate(clean.rate); setRateState(clean.rate);
+          if (typeof clean.master === 'number') engine.setMaster(clean.master);
+          const g = channelGains(stems.map((s) => s.id), clean);
+          for (const s of stems) engine.setGain(s.id, g[s.id] ?? 1);
+          setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey, clean.semitones));
+          setVsState((prev) => prev ? { ...prev, prefs: clean, master: clean.master ?? prev.master } : prev);
+        };
+        setVsState({ vsId: vs.id, songId: song.id, stems: stems.map((s) => ({ id: s.id, channelKey: s.channelKey, label: s.label })), prefs, setPrefs: applyPrefs, master: prefs.master ?? 1, setMaster: (n) => { engine.setMaster(n); setVsState((prev) => prev ? { ...prev, master: n } : prev); }, pitchSupported: engine.pitchSupported });
+        setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey, prefs.semitones));
+        setDuration(duration); setLoading(false);
+        await engine.play(0); if (request.current === id) setPlaying(true);
+      } catch (cause) {
+        if (request.current !== id) return;
+        // No half-open VS left behind: mixer/shift from a previous VS must
+        // not survive a failed open.
+        clearVs();
+        setLoading(false); setPlaying(false);
+        setError(cause instanceof Error ? cause.message : 'Não foi possível abrir este VS.');
+      }
+    })();
+  }, [youtubeCommand, clearVs]);
+
+  // Keep the floating clock moving while a VS plays (now() stays exact for marking).
+  useEffect(() => {
+    if (media?.kind !== 'vs' || !playing) return;
+    const timer = window.setInterval(() => setCurrentTime(engineRef.current?.now() ?? 0), 250);
+    return () => window.clearInterval(timer);
+  }, [media?.kind, playing]);
 
   useEffect(() => {
     const element = audioRef.current;
-    if (!element || !media || media.kind === 'youtube' || !media.src) return;
+    if (!element || !media || media.kind === 'youtube' || media.kind === 'vs' || !media.src) return;
     element.src = media.src;
     element.load();
     if (autoplay.current) void element.play().catch(() => { setPlaying(false); setError('Toque no play para começar o áudio.'); });
@@ -166,6 +239,14 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback((song?: Song) => {
     if (song && media?.song.id !== song.id) { open(song); return; }
     if (!media || loading) return;
+    // A VS retry must stay a VS: never fall through to open(media.song),
+    // which would swap the multitrack for the plain audio/link.
+    if (media.kind === 'vs') {
+      const engine = engineRef.current; if (!engine) return;
+      if (playing) { engine.pause(); setPlaying(false); setCurrentTime(engine.now()); }
+      else void engine.play().then(() => { setPlaying(true); setError(''); }).catch(() => setError('Toque no play para começar o VS.'));
+      return;
+    }
     if (error) { open(media.song); return; }
     if (media.kind === 'youtube') {
       if (playing) youtubeCommand('pauseVideo'); else youtubeCommand('playVideo');
@@ -180,12 +261,13 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   const seek = (seconds: number) => {
     if (!media || !Number.isFinite(seconds)) return;
-    if (media.kind === 'youtube') { youtubeCommand('seekTo', [seconds, true]); youtubeClock.current = { ...youtubeClock.current, time: seconds, at: performance.now() }; }
+    if (media.kind === 'vs') { engineRef.current?.seek(seconds); }
+    else if (media.kind === 'youtube') { youtubeCommand('seekTo', [seconds, true]); youtubeClock.current = { ...youtubeClock.current, time: seconds, at: performance.now() }; }
     else if (audioRef.current) audioRef.current.currentTime = seconds;
     setCurrentTime(seconds);
   };
 
-  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, now, offered, offer, rate, setRate }}>
+  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, now, offered, offer, rate, setRate, openVs, vsState, vsDisplayShift }}>
     {children}
     <audio
       ref={audioRef}

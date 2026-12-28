@@ -15,6 +15,8 @@ import { initialBandState } from '@/lib/band-session';
 import { toast } from 'sonner';
 import { useShowAudio } from '@/hooks/use-show-audio';
 import { useAudioFollow } from '@/hooks/use-audio-follow';
+import { useAudio } from '@/components/AudioPlayer';
+import { countdownSeconds } from '@/lib/vs';
 export const Route = createFileRoute('/show/$id')({ head: () => ({ meta: [{ title: 'Modo Show — CifraShow' }, { name: 'description', content: 'Tela cheia para tocar o repertório em sequência.' }, { property: 'og:title', content: 'Modo Show — CifraShow' }, { property: 'og:description', content: 'Cifras grandes, rolagem e controles para palco.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: Show });
 function Show() {
   const { id } = Route.useParams(); const nav = useNavigate();
@@ -24,6 +26,11 @@ function Show() {
   const fitted = useRef(Math.max(22, fontSize + 5)); const page = useRef<HTMLElement>(null);
   const song = songs[i];
   const [bars, setBars] = useState(false);
+  const [countdown, setCountdown] = useState(0); const [countMode, setCountMode] = useState<'off' | '2' | '4' | 'beats'>('off');
+  const [autoNext, setAutoNext] = useState(false);
+  const audio = useAudio();
+  useEffect(() => { if (!countdown) return; const x = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000); return () => clearInterval(x); }, [countdown > 0]);
+  useEffect(() => { if (autoNext && audio.media?.kind === 'vs' && !audio.playing && audio.duration > 0 && audio.currentTime >= audio.duration - 0.3 && i < songs.length - 1) go(1); }, [autoNext, audio.playing, audio.currentTime, audio.duration, audio.media?.kind]);
   useShowAudio(song);
   useEffect(() => { setBars(false); }, [song?.id]);
   const repertoires = useStore((s) => s.setlists);
@@ -42,7 +49,7 @@ function Show() {
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.target instanceof HTMLInputElement) return; if (['ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); go(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(-1); } if (e.key === ' ') { e.preventDefault(); setPlaying((p) => !p); } }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [songs.length]);
   useEffect(() => { const el = document.documentElement; const had = [el.classList.contains('dark'), el.classList.contains('palco')]; el.classList.add('dark', 'palco'); return () => { el.classList.toggle('dark', had[0]); el.classList.toggle('palco', had[1]); }; }, []);
   if (!list || !song) return <div className="grid min-h-screen place-items-center p-6 text-center"><div><p className="mb-4">Adicione músicas ao repertório antes do show.</p><Button asChild><Link to="/setlists">Setlists</Link></Button></div></div>;
-  const content = sheetFor(song, flats); const following = songs[i + 1];
+  const content = sheetFor(audio.vsDisplayShift !== null && audio.vsState?.songId === song.id ? { ...song, transpose: audio.vsDisplayShift } : song, flats); const following = songs[i + 1];
   // Changes made on stage are saved to the song, so the reader and every setlist show the same settings.
   const patch = (p: Partial<Song>) => actions.patchSong(song.id, p);
   const previous = songs[i - 1];
@@ -56,7 +63,12 @@ function Show() {
       <Button size="icon" className="size-9" variant="outline" aria-label="Diminuir fonte" onClick={() => resize(-2)}>A−</Button>
       <Button size="icon" className="size-9" variant="outline" aria-label="Aumentar fonte" onClick={() => resize(2)}>A+</Button>
       <Button size="sm" className="h-9" variant={manual === null ? 'default' : 'secondary'} aria-pressed={manual === null} aria-label="Ajustar à tela" onClick={() => setManual(null)}><Maximize2 /> Ajustar à tela</Button>
+      <span className="font-semibold">Contagem</span>
+      {(['off', '2', '4', 'beats'] as const).map((m) => <Button key={m} size="sm" className="h-9" variant={countMode === m ? 'default' : 'secondary'} onClick={() => { setCountMode(m); setCountdown(countdownSeconds(m, song.bpm ?? undefined)); }}>{m === 'off' ? 'Não' : m === 'beats' ? '4 tempos' : `${m}s`}</Button>)}
+      <Button size="sm" className="h-9" variant={autoNext ? 'default' : 'secondary'} aria-pressed={autoNext} onClick={() => setAutoNext(!autoNext)}>Próxima automática</Button>
+      {following && <span className="text-muted-foreground">A seguir: <b className="text-foreground">{following.title}</b></span>}
     </div>}
+    {countdown > 0 && <button type="button" aria-label="Pular contagem" onClick={() => setCountdown(0)} className="fixed inset-0 z-40 grid place-items-center bg-background/80"><span className="text-8xl font-extrabold">{countdown}</span><span className="absolute bottom-24 text-sm font-semibold">Toque para pular</span></button>}
     <button type="button" aria-expanded={bars} onClick={() => setBars(!bars)} className="flex h-9 w-full items-center justify-center gap-1 border-b bg-surface text-xs font-semibold text-muted-foreground hover:text-foreground">
       {bars ? <><ChevronUp className="size-4" /> Recolher menu</> : <><ChevronDown className="size-4" /> Mostrar menu</>}
     </button>
