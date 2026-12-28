@@ -181,11 +181,11 @@ export function AudioProvider({ children }: { children: ReactNode }) {
           if (typeof clean.master === 'number') engine.setMaster(clean.master);
           const g = channelGains(stems.map((s) => s.id), clean);
           for (const s of stems) engine.setGain(s.id, g[s.id] ?? 1);
-          setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey, clean.semitones));
+          setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey ?? '', clean.semitones));
           setVsState((prev) => prev ? { ...prev, prefs: clean, master: clean.master ?? prev.master } : prev);
         };
         setVsState({ vsId: vs.id, songId: song.id, stems: stems.map((s) => ({ id: s.id, channelKey: s.channelKey, label: s.label })), prefs, setPrefs: applyPrefs, master: prefs.master ?? 1, setMaster: (n) => { engine.setMaster(n); setVsState((prev) => prev ? { ...prev, master: n } : prev); }, pitchSupported: engine.pitchSupported });
-        setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey, prefs.semitones));
+        setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey ?? '', prefs.semitones));
         setDuration(duration); setLoading(false);
         await engine.play(0); if (request.current === id) setPlaying(true);
       } catch (cause) {

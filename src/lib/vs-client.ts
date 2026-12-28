@@ -241,9 +241,9 @@ function formatOfFile(file: File): string | null {
       if (result && typeof result === 'object') {
         const obj = result as Record<string, unknown>;
         const fromObj =
-          normalizeFormat(obj.format) ??
-          normalizeFormat(obj.ext) ??
-          normalizeFormat(obj.extension);
+          normalizeFormat(obj['format']) ??
+          normalizeFormat(obj['ext']) ??
+          normalizeFormat(obj['extension']);
         if (fromObj) return fromObj;
       }
     } catch {
@@ -293,11 +293,11 @@ function validateStemsWithPureLogic(files: UploadVsFileInput[]): void {
     else if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === 'object') {
       const obj = value as Record<string, unknown>;
-      if (obj.ok === false || obj.valid === false) {
-        collect(obj.errors ?? obj.error ?? obj.message ?? obj.problems);
+      if (obj['ok'] === false || obj['valid'] === false) {
+        collect(obj['errors'] ?? obj['error'] ?? obj['message'] ?? obj['problems']);
         if (problems.length === 0) problems.push('Stems inválidos.');
-      } else if (Array.isArray(obj.errors) && obj.errors.length > 0) {
-        collect(obj.errors);
+      } else if (Array.isArray(obj['errors']) && obj['errors'].length > 0) {
+        collect(obj['errors']);
       }
     }
   };
@@ -315,9 +315,9 @@ function randomUuid(): string {
   }
   // Fallback apenas para navegadores muito antigos.
   const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  globalThis.crypto.getRandomValues(bytes);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
@@ -461,7 +461,7 @@ function crc32(bytes: Uint8Array): number {
   }
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
-    crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    crc = (crcTable[(crc ^ (bytes[i] ?? 0)) & 0xff] ?? 0) ^ (crc >>> 8);
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
@@ -899,6 +899,7 @@ export async function uploadVs(input: UploadVsInput): Promise<VsRecord> {
   try {
     for (let index = 0; index < prepared.length; index++) {
       const item = prepared[index];
+      if (!item) continue;
       const stemId = randomUuid();
       const storagePath = `${userId}/${vsId}/${stemId}.${item.format}`;
 
@@ -1218,8 +1219,8 @@ function parseCacheKey(
     const parts = pathname.split('/').filter(Boolean);
     if (parts.length !== 3 || parts[0] !== 'vs') return null;
     return {
-      vsId: decodeURIComponent(parts[1]),
-      stemId: decodeURIComponent(parts[2]),
+      vsId: decodeURIComponent(parts[1] ?? ''),
+      stemId: decodeURIComponent(parts[2] ?? ''),
     };
   } catch {
     return null;
@@ -1383,7 +1384,8 @@ export async function downloadStemBuffers(
     while (nextIndex < stems.length) {
       const index = nextIndex;
       nextIndex += 1;
-      results[index] = await downloadOneStem(stems[index], cache);
+      const stem = stems[index];
+      if (stem) results[index] = await downloadOneStem(stem, cache);
     }
   };
 

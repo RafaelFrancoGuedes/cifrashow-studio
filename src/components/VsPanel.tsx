@@ -360,9 +360,9 @@ function normalizeVsEntry(entry: unknown, index: number): VsListItem | null {
 
   // Aceita o registro direto ou embrulhado em { vs } / { record } / { data }.
   const wrapped =
-    asRecord(entryRecord.vs) ??
-    asRecord(entryRecord.record) ??
-    asRecord(entryRecord.data)
+    asRecord(entryRecord['vs']) ??
+    asRecord(entryRecord['record']) ??
+    asRecord(entryRecord['data'])
   const record = wrapped ?? entryRecord
 
   const stemsRaw =
@@ -397,23 +397,25 @@ function normalizeVsEntry(entry: unknown, index: number): VsListItem | null {
     return max === null ? duration : Math.max(max, duration)
   }, null)
 
+  const originalKey = pickString(record, ['originalKey', 'original_key', 'key'])
+  const createdAt = pickString(record, ['createdAt', 'created_at'])
   return {
     id,
     name,
-    originalKey: pickString(record, ['originalKey', 'original_key', 'key']),
+    ...(originalKey ? { originalKey } : {}),
     bpm: pickNumber(record, ['bpm']),
     totalSizeBytes,
     durationSec: declaredDuration ?? stemsDuration,
-    createdAt: pickString(record, ['createdAt', 'created_at']),
+    ...(createdAt ? { createdAt } : {}),
     stems,
-    raw: record as VsRecord,
+    raw: record as unknown as VsRecord,
   }
 }
 
 function normalizeVsList(result: unknown): VsListItem[] {
   const record = asRecord(result)
-  if (record && 'error' in record && record.error) {
-    throw record.error
+  if (record && 'error' in record && record['error']) {
+    throw record['error']
   }
   const list = Array.isArray(result)
     ? result
@@ -439,12 +441,12 @@ function fileFromUnknown(value: unknown): File | null {
   if (value instanceof File) return value
   const record = asRecord(value)
   if (!record) return null
-  if (record.file instanceof File) return record.file
+  if (record['file'] instanceof File) return record['file']
   const blob =
-    record.blob instanceof Blob
-      ? record.blob
-      : record.data instanceof Blob
-        ? record.data
+    record['blob'] instanceof Blob
+      ? record['blob']
+      : record['data'] instanceof Blob
+        ? record['data']
         : null
   const name = pickString(record, ['name', 'fileName', 'filename', 'path'])
   if (blob && name) {
@@ -671,8 +673,8 @@ export function VsPanel({ song }: { song: Song }) {
       )
       const record = asRecord(result)
       return {
-        errors: normalizeMessages(record?.errors),
-        warnings: normalizeMessages(record?.warnings),
+        errors: normalizeMessages(record?.['errors']),
+        warnings: normalizeMessages(record?.['warnings']),
       }
     } catch {
       // Conferência indisponível não trava o envio: valem as validações
@@ -856,7 +858,7 @@ export function VsPanel({ song }: { song: Song }) {
     }
     patchSong({
       audioSource: SOURCE_VS,
-      ...(song.vsId ? {} : { vsId: items[0].id }),
+      ...(song.vsId || !items[0] ? {} : { vsId: items[0].id }),
     } as SongPatch)
   }
 
@@ -924,7 +926,7 @@ export function VsPanel({ song }: { song: Song }) {
       const remaining = await refreshList({ silent: true })
       if (song.vsId === item.id) {
         if (remaining.length > 0) {
-          patchSong({ vsId: remaining[0].id, audioSource: SOURCE_VS } as SongPatch)
+          patchSong({ vsId: remaining[0]?.id, audioSource: SOURCE_VS } as SongPatch)
         } else {
           patchSong({
             vsId: undefined,
@@ -1163,7 +1165,7 @@ export function VsPanel({ song }: { song: Song }) {
         ...next,
         semitones: base.semitones,
         rate: currentRate,
-        master: base.master,
+        ...(typeof base.master === 'number' ? { master: base.master } : {}),
         channels: next.channels ?? {},
       })
     } catch (presetError) {
