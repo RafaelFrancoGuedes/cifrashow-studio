@@ -24,11 +24,14 @@ const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 function Biblioteca() {
   const songs = useStore((s) => s.songs);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"todas" | "favoritas" | "artistas">("todas");
+  const [filter, setFilter] = useState<"todas" | "favoritas" | "artistas" | "vs" | "playback" | "sincronizadas">("todas");
   const list = useMemo(() => {
     const n = norm(q);
     let l = songs.filter((s) => !n || norm(`${s.title} ${s.artist} ${s.content}`).includes(n));
     if (filter === "favoritas") l = l.filter((s) => s.favorite);
+    if (filter === "vs") l = l.filter((s) => s.vsId);
+    if (filter === "playback") l = l.filter((s) => s.audioUrl || s.audioPath || s.localAudioName);
+    if (filter === "sincronizadas") l = l.filter((s) => s.audioMarks?.length);
     return [...l].sort((a, b) => b.updatedAt - a.updatedAt);
   }, [songs, q, filter]);
   const byArtist = useMemo(() => {
@@ -46,9 +49,9 @@ function Biblioteca() {
         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Título, artista, trecho ou acorde…" className="h-12 pl-10" />
       </div>
-      <div className="mb-5 flex gap-2">
-        {(["todas", "favoritas", "artistas"] as const).map((f) => (
-          <button key={f} onClick={() => setFilter(f)} className={cn("h-9 rounded-full px-4 text-sm font-semibold capitalize", filter === f ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")}>{f}</button>
+      <div className="mb-5 flex flex-wrap gap-2">
+        {([["todas", "Todas"], ["favoritas", "Favoritas"], ["artistas", "Artistas"], ["vs", "Com VS"], ["playback", "Com playback"], ["sincronizadas", "Sincronizadas"]] as const).map(([f, label]) => (
+          <button key={f} onClick={() => setFilter(f)} aria-pressed={filter === f} className={cn("h-9 rounded-full px-4 text-sm font-semibold", filter === f ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")}>{label}</button>
         ))}
       </div>
       {list.length === 0 && <p className="py-16 text-center text-muted-foreground">Nenhuma cifra encontrada.</p>}
@@ -75,6 +78,8 @@ function SongList({ songs }: { songs: Song[] }) {
               <div className="truncate font-semibold">{s.title}</div>
               <div className="truncate text-sm text-muted-foreground">{s.artist || "Sem artista"}</div>
             </div>
+            {s.vsId && <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">VS</span>}
+            {!!s.audioMarks?.length && <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-bold">SINCRONIZADA</span>}
             {s.favorite && <Heart className="size-4 fill-primary text-primary" />}
             <span className="rounded-md bg-secondary px-2 py-1 font-mono text-xs font-bold text-chord">{s.key}</span>
           </Link>

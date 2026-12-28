@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { AudioPlayButton, useAudio } from "@/components/AudioPlayer";
 import { AudioSyncBar } from "@/components/AudioSync";
 import { AudioSupportEditor } from "@/components/AudioSupportEditor";
+import { VsPanel } from "@/components/VsPanel";
 import { hasAudioSupport } from "@/lib/audio-support";
 import { useAudioFollow } from "@/hooks/use-audio-follow";
 import { useCatalogAudio } from "@/hooks/use-catalog-audio";
@@ -50,14 +51,14 @@ function CifraPage() {
   const share = useShareSong();
   useCatalogAudio(song);
   // A sheet with audio opens with both bars: the audio player, ready and small, above the scrolling one.
-  const { offer } = useAudio();
+  const { offer, vsDisplayShift, vsState } = useAudio();
   const withAudio = !!song && hasAudioSupport(song);
   useEffect(() => { offer(withAudio && song ? song : null); }, [offer, withAudio, song]);
   useEffect(() => () => offer(null), [offer]);
   useWakeLock(true);
   useAutoScroll(playing, song?.scrollSpeed ?? 1, () => setPlaying(false));
 
-  const content = useMemo(() => (song ? sheetFor(song, flats) : ""), [song, flats]);
+  const content = useMemo(() => (song ? sheetFor(vsDisplayShift !== null && vsState?.songId === song.id ? { ...song, transpose: vsDisplayShift } : song, flats) : ""), [song, flats, vsDisplayShift, vsState?.songId]);
   useAudioFollow(song, !playing && !voice && !syncing, content);
   useVoiceFollow(voice && !!song, content, id, (reason) => { setVoice(false); toast.error(voiceStopMessage[reason]); });
 
@@ -117,11 +118,11 @@ function CifraPage() {
             <Button size="sm" variant={fit ? "default" : "secondary"} aria-pressed={fit} onClick={() => actions.settings({ fit: !fit })}><Maximize2 /> Ajustar à tela</Button>
             <Button size="sm" variant={audioOpen ? "default" : "secondary"} aria-expanded={audioOpen} onClick={() => setAudioOpen(!audioOpen)}><Headphones /> Áudio de apoio</Button>
             <AudioPlayButton song={song} withLabel />
-            {hasAudioSupport(song) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); if (!song.audioMarks?.length) toast.info("Toque em Marcar quando cada linha começar. Pode marcar só o começo de cada parte."); }}><Timer /> {song.audioMarks?.length ? "Editar sincronização" : "Sincronizar"}</Button>}
+            {(hasAudioSupport(song) || song.vsId) && <Button size="sm" variant={song.audioMarks?.length ? "default" : "secondary"} onClick={() => { setPlaying(false); setVoice(false); setSyncing(true); setBars(false); if (!song.audioMarks?.length) toast.info("Toque em Marcar quando cada linha começar. Pode marcar só o começo de cada parte."); }}><Timer /> {song.audioMarks?.length ? "Editar sincronização" : "Sincronizar"}</Button>}
             {!!song.audioMarks?.length && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("Limpar a sincronização desta cifra neste aparelho?")) { p({ audioMarks: [] }); toast.success("Sincronização limpa."); } }}><Eraser /> Limpar sincronização</Button>}
             {!fit && <Button size="sm" variant={cols ? "default" : "secondary"} className="hidden md:inline-flex" onClick={() => actions.settings({ columns: !cols })}><Columns2 /> Colunas</Button>}
           </div>
-          {audioOpen && <AudioSupportEditor key={song.id} song={song} />}
+          {audioOpen && <><AudioSupportEditor key={song.id} song={song} /><VsPanel song={song} /></>}
         </div>
       )}
       {!syncing && (

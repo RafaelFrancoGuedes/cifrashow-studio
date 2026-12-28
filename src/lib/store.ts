@@ -41,6 +41,19 @@ export type Settings = { theme: Theme; flats: boolean; fontSize: number; fit?: b
 export type State = { songs: Song[]; setlists: Setlist[]; settings: Settings };
 
 const KEY = "cifrashow:v1";
+const LAST_OWNER_KEY = "cifrashow:last-owner";
+
+/**
+ * Which local library to open at startup. Without internet the auth session
+ * cannot be confirmed, so a missing session must not drop the musician into
+ * the empty guest cache: reopen the last account's cached library instead.
+ * Online, a missing session really means signed out and opens as guest.
+ */
+export function chooseStartOwner(sessionUserId: string | null, online: boolean, lastOwner: string | null): string {
+  if (sessionUserId) return sessionUserId;
+  if (!online && lastOwner && lastOwner !== "guest") return lastOwner;
+  return "guest";
+}
 const SAMPLE: Song = {
   id: "exemplo-1", title: "Luz da Manhã", artist: "CifraShow (exemplo)", key: "G", capo: 0, bpm: 76,
   favorite: true, playCount: 0, updatedAt: 0, transpose: 0, scrollSpeed: 1,
@@ -106,10 +119,30 @@ export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore(subscribeStore, () => sel(load()), () => sel(EMPTY));
 }
 export const storage = {
+  /** Last account whose library was opened on this device, for offline startup. */
+  lastOwner(): string | null {
+    try { return localStorage.getItem(LAST_OWNER_KEY); } catch { return null; }
+  },
+  forgetOwner() {
+    try { localStorage.removeItem(LAST_OWNER_KEY); } catch { /* blocked storage */ }
+  },
+  /**
+   * Opens the cached library immediately at startup, before auth answers.
+   * Auth confirmation later re-activates the same owner (or guest online),
+   * so opening offline never waits on the network to show downloaded songs.
+   */
+  async hydrateCached() {
+    await storage.activate(storage.lastOwner() ?? "guest");
+  },
   async activate(nextOwner: string) {
     await persistence;
-    const local = await cache.library.get(nextOwner);
+    let local: Cache | undefined;
+    try { local = await cache.library.get(nextOwner); }
+    catch { return; /* unreadable cache: keep current state, never overwrite it with empty */ }
     owner = nextOwner;
+    if (nextOwner !== "guest") {
+      try { localStorage.setItem(LAST_OWNER_KEY, nextOwner); } catch { /* blocked storage */ }
+    }
     if (local) { state = local.state; pending = local.pending; }
     else if (nextOwner === "guest") {
       try { const raw = localStorage.getItem(KEY); state = raw ? { ...DEFAULT, ...JSON.parse(raw) } : DEFAULT; } catch { state = DEFAULT; }
