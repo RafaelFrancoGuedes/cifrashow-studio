@@ -115,6 +115,7 @@ import { useAudio } from '@/components/AudioPlayer'
 import { actions, type Song } from '@/lib/store'
 import {
   CHANNELS,
+  activePreset,
   applyPreset,
   checkStems,
   clampRate,
@@ -1134,6 +1135,7 @@ export function VsPanel({ song }: { song: Song }) {
       rate: currentRate,
       channels: vsState?.prefs?.channels ?? {},
       master: vsState?.master ?? vsState?.prefs?.master ?? 1,
+      ...(vsState?.prefs?.preset ? { preset: vsState.prefs.preset } : {}),
     }
   }
 
@@ -1161,8 +1163,11 @@ export function VsPanel({ song }: { song: Song }) {
     partial: Partial<{ gain: number; muted: boolean; solo: boolean }>,
   ) {
     const prefs = basePrefs()
+    // Mexer em mudo/solo na mão vira mix personalizado: o preset apaga.
+    // Só volume não apaga, porque preset nunca mexeu em volume.
+    const { preset: _preset, ...withoutPreset } = prefs
     applyPrefs({
-      ...prefs,
+      ...('muted' in partial || 'solo' in partial ? withoutPreset : prefs),
       channels: {
         ...prefs.channels,
         [stemId]: { ...channelPrefs(stemId), ...partial },
@@ -1910,18 +1915,22 @@ export function VsPanel({ song }: { song: Song }) {
             aria-label="Presets do mixer"
             className="grid grid-cols-3 gap-2"
           >
-            {PRESETS.map((preset) => (
-              <Button
-                key={preset.key}
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-auto min-h-9 whitespace-normal px-2 py-2 text-xs"
-                onClick={() => runPreset(preset.key)}
-              >
-                {preset.label}
-              </Button>
-            ))}
+            {PRESETS.map((preset) => {
+              const active = activePreset(vsState.stems, basePrefs()) === preset.key
+              return (
+                <Button
+                  key={preset.key}
+                  type="button"
+                  size="sm"
+                  variant={active ? 'default' : 'outline'}
+                  aria-pressed={active}
+                  className="h-auto min-h-9 whitespace-normal px-2 py-2 text-xs"
+                  onClick={() => runPreset(preset.key)}
+                >
+                  {preset.label}
+                </Button>
+              )
+            })}
           </div>
 
           {vsState.pitchSupported === false ? (

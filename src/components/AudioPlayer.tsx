@@ -3,10 +3,13 @@ import { useRouterState } from '@tanstack/react-router';
 import { ChevronDown, ChevronUp, LoaderCircle, Music2, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { resolveAudioFile } from '@/lib/audio-files';
-import { formatAudioTime, hasAudioSupport, parseAudioLink } from '@/lib/audio-support';
+import { formatAudioTime, hasPlayableAudio, parseAudioLink } from '@/lib/audio-support';
+import { openChosenSource } from '@/lib/audio-source';
+import { pickSource } from '@/lib/vs';
+import { toast } from 'sonner';
 import type { Song } from '@/lib/store';
 import { VsEngine } from '@/lib/vs-engine';
-import { downloadStemBuffers, type VsRecord, type VsStemRecord } from '@/lib/vs-client';
+import { downloadStemBuffers, getOfflineVs, listSongVs, type VsRecord, type VsStemRecord } from '@/lib/vs-client';
 import { channelGains, cleanPrefs, vsDisplayTranspose, type VsPrefs } from '@/lib/vs';
 import { cn } from '@/lib/utils';
 
@@ -26,6 +29,8 @@ type AudioContextValue = {
   duration: number;
   error: string;
   open: (song: Song) => void;
+  /** Play route: saved choice, else personal VS, then file, then link. */
+  openSource: (song: Song) => void;
   toggle: (song?: Song) => void;
   close: () => void;
   seek: (seconds: number) => void;
@@ -36,7 +41,7 @@ type AudioContextValue = {
   offer: (song: Song | null) => void;
   rate: number;
   setRate: (rate: number) => void;
-  openVs: (song: Song, vs: VsRecord, stems: VsStemRecord[]) => void;
+  openVs: (song: Song, vs: VsRecord, stems: VsStemRecord[]) => Promise<boolean>;
   vsState: { vsId: string; songId: string; stems: { id: string; channelKey: string; label: string }[]; prefs: VsPrefs; setPrefs: (p: VsPrefs) => void; master: number; setMaster: (n: number) => void; pitchSupported: boolean } | null;
   /** Effective sheet transpose while a VS plays (aligned to the VS key, never double-transposed). */
   vsDisplayShift: number | null;
@@ -156,7 +161,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, [youtubeCommand, clearVs]);
 
 
-  const openVs = useCallback((song: Song, vs: VsRecord, stems: VsStemRecord[]) => {
+  const openVs = useCallback(async (song: Song, vs: VsRecord, stems: VsStemRecord[]): Promise<boolean> => {
     const id = ++request.current;
     autoplay.current = true;
     audioRef.current?.pause(); youtubeCommand('pauseVideo');
@@ -164,13 +169,13 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(vs.durationSeconds || 0); setExpanded(true);
     const prefs = cleanPrefs(song.vsPrefs); vsPrefsRef.current = prefs; setRateState(prefs.rate);
     setMedia({ song, kind: 'vs', src: '', label: `VS multipista · ${stems.length} canais`, offline: false });
-    void (async () => {
+    {
       try {
         const buffers = await downloadStemBuffers(stems);
-        if (request.current !== id) return;
+        if (request.current !== id) return false;
         const engine = new VsEngine(); engineRef.current = engine;
         const { duration } = await engine.load(buffers);
-        if (request.current !== id) { engine.dispose(); if (engineRef.current === engine) engineRef.current = null; return; }
+        if (request.current !== id) { engine.dispose(); if (engineRef.current === engine) engineRef.current = null; return false; }
         engine.setSemitones(prefs.semitones); engine.setRate(prefs.rate); engine.setMaster(prefs.master ?? 1);
         const gains = channelGains(stems.map((s) => s.id), prefs);
         for (const s of stems) engine.setGain(s.id, gains[s.id] ?? 1);
@@ -188,16 +193,45 @@ export function AudioProvider({ children }: { children: ReactNode }) {
         setVsDisplayShift(vsDisplayTranspose(song, vs.originalKey ?? '', prefs.semitones));
         setDuration(duration); setLoading(false);
         await engine.play(0); if (request.current === id) setPlaying(true);
+        return true;
       } catch (cause) {
-        if (request.current !== id) return;
+        if (request.current !== id) return false;
         // No half-open VS left behind: mixer/shift from a previous VS must
         // not survive a failed open.
         clearVs();
         setLoading(false); setPlaying(false);
         setError(cause instanceof Error ? cause.message : 'Não foi possível abrir este VS.');
+        return false;
       }
-    })();
+    }
   }, [youtubeCommand, clearVs]);
+
+  // The play button's route: VS pessoal has priority (pickSource), with a
+  // graceful fallback to file/link when the VS cannot start. The player
+  // stays ready on screen; sound only starts from the tap, as browsers
+  // block audio without a gesture.
+  const openSource = useCallback((song: Song) => {
+    if (pickSource(song) !== 'vs') { open(song); return; }
+    const id = ++request.current;
+    setPlaying(false); setLoading(true); setError(''); setCurrentTime(0); setDuration(0); setExpanded(true);
+    setMedia({ song, kind: 'vs', src: '', label: 'VS multipista · preparando', offline: false });
+    // A close or another open supersedes this route: never resurrect a
+    // player the musician already dismissed while the VS was resolving.
+    let vsStarted = false;
+    const alive = () => request.current === id || (vsStarted && request.current === id + 1);
+    void openChosenSource(song, {
+      openPlain: (s) => { if (alive()) open(s); },
+      openVs: (s, found) => { if (!alive()) return Promise.resolve(false); vsStarted = true; return openVs(s, found.vs, found.stems); },
+      listVs: listSongVs,
+      offlineVs: getOfflineVs,
+      onFallback: () => toast.warning('Não consegui abrir o VS desta música; tocando o áudio de apoio.'),
+    }).then((outcome) => {
+      if (outcome === 'none' && alive()) {
+        setLoading(false); setPlaying(false);
+        setError('Não foi possível abrir o VS desta música. Confira a conexão ou baixe o VS para tocar offline.');
+      }
+    });
+  }, [open, openVs]);
 
   // Keep the floating clock moving while a VS plays (now() stays exact for marking).
   useEffect(() => {
@@ -237,17 +271,18 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, [media?.kind, media?.videoId, media?.song.id, now]);
 
   const toggle = useCallback((song?: Song) => {
-    if (song && media?.song.id !== song.id) { open(song); return; }
+    if (song && media?.song.id !== song.id) { openSource(song); return; }
     if (!media || loading) return;
     // A VS retry must stay a VS: never fall through to open(media.song),
     // which would swap the multitrack for the plain audio/link.
     if (media.kind === 'vs') {
-      const engine = engineRef.current; if (!engine) return;
+      const engine = engineRef.current;
+      if (!engine) { if (!loading) openSource(media.song); return; }
       if (playing) { engine.pause(); setPlaying(false); setCurrentTime(engine.now()); }
       else void engine.play().then(() => { setPlaying(true); setError(''); }).catch(() => setError('Toque no play para começar o VS.'));
       return;
     }
-    if (error) { open(media.song); return; }
+    if (error) { openSource(media.song); return; }
     if (media.kind === 'youtube') {
       if (playing) youtubeCommand('pauseVideo'); else youtubeCommand('playVideo');
       setPlaying(!playing);
@@ -257,7 +292,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (!element) return;
     if (element.paused) void element.play().catch(() => setError('Toque no play para começar o áudio.'));
     else element.pause();
-  }, [media, loading, error, playing, open, youtubeCommand]);
+  }, [media, loading, error, playing, openSource, youtubeCommand]);
 
   const seek = (seconds: number) => {
     if (!media || !Number.isFinite(seconds)) return;
@@ -267,7 +302,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     setCurrentTime(seconds);
   };
 
-  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, toggle, close, seek, now, offered, offer, rate, setRate, openVs, vsState, vsDisplayShift }}>
+  return <AudioContext.Provider value={{ media, playing, loading, currentTime, duration, error, open, openSource, toggle, close, seek, now, offered, offer, rate, setRate, openVs, vsState, vsDisplayShift }}>
     {children}
     <audio
       ref={audioRef}
@@ -294,7 +329,7 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
   const reader = path.startsWith('/cifra/') || path === '/ver';
   const shell = path === '/' || path === '/buscar' || path.startsWith('/setlist') || path === '/praticar' || path === '/conta';
   const position = show || reader ? 'bottom-[3.75rem]' : shell ? 'bottom-20 md:bottom-4' : 'bottom-4';
-  const label = media ? `${media.label}${media.offline ? ' · offline' : ''}` : 'Áudio de apoio';
+  const label = media ? `${media.label}${media.offline ? ' · offline' : ''}` : pickSource(song) === 'vs' ? 'VS multipista · toque no play' : 'Áudio de apoio';
   return <aside aria-label="Player de áudio" className={cn('fixed inset-x-3 z-40 mx-auto max-w-xl rounded-2xl border bg-card/95 p-1.5 shadow-[var(--shadow-soft)] backdrop-blur', !show && !reader && 'md:left-auto md:right-4 md:mx-0 md:w-[28rem]', position)}>
     {media?.kind === 'youtube' && media.videoId && <div className={cn('overflow-hidden rounded-xl bg-background', expanded ? 'mb-1.5 aspect-video' : 'absolute h-px w-px opacity-0')}>
       <iframe
@@ -314,6 +349,7 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
       <p className="truncate text-sm font-bold">{song.title}</p>
       <p className="truncate text-xs text-muted-foreground">{label}</p>
     </div>}
+    {media?.kind === 'vs' && !!song.audioMarks?.length && !audio.error && <p className="px-1 pb-1 text-[11px] leading-snug text-muted-foreground">Se as marcas foram feitas em outra gravação e a cifra ficar deslocada, ajuste em Sincronizar → Mover tudo.</p>}
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-1.5">
       <Button size="icon" className="size-9 shrink-0 rounded-lg" aria-label={audio.error ? 'Tentar áudio novamente' : audio.playing ? 'Pausar áudio' : 'Tocar áudio'} disabled={audio.loading} onClick={() => audio.toggle(media ? undefined : song)}>
         {audio.loading ? <LoaderCircle className="animate-spin" /> : audio.error ? <RotateCcw /> : audio.playing ? <Pause /> : <Music2 />}
@@ -333,11 +369,12 @@ function FloatingAudioPlayer({ expanded, setExpanded, youtubeRef, autoplay }: { 
 /** Small play shortcut used by the library, reader and stage header. */
 export function AudioPlayButton({ song, withLabel = false }: { song: Song; withLabel?: boolean }) {
   const audio = useAudio();
-  if (!hasAudioSupport(song)) return null;
+  if (!hasPlayableAudio(song)) return null;
   const active = audio.media?.song.id === song.id;
   const busy = active && audio.loading;
   const playing = active && audio.playing;
-  return <Button type="button" size={withLabel ? 'sm' : 'icon'} variant={active ? 'default' : 'secondary'} aria-label={playing ? `Pausar áudio de ${song.title}` : `Tocar áudio de ${song.title}`} onClick={() => audio.toggle(song)}>
-    {busy ? <LoaderCircle className="animate-spin" /> : playing ? <Pause /> : <Play />}{withLabel && (playing ? 'Pausar áudio' : 'Ouvir áudio')}
+  const vs = pickSource(song) === 'vs';
+  return <Button type="button" size={withLabel ? 'sm' : 'icon'} variant={active ? 'default' : 'secondary'} aria-label={playing ? `Pausar áudio de ${song.title}` : vs ? `Tocar VS de ${song.title}` : `Tocar áudio de ${song.title}`} onClick={() => audio.toggle(song)}>
+    {busy ? <LoaderCircle className="animate-spin" /> : playing ? <Pause /> : <Play />}{withLabel && (playing ? 'Pausar áudio' : vs ? 'Tocar VS' : 'Ouvir áudio')}
   </Button>;
 }

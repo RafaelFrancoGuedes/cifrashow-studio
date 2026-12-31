@@ -73,7 +73,8 @@ export function checkStems(stems: StemDraft[]): StemCheck {
 }
 
 export type ChannelMix = { gain: number; muted: boolean; solo: boolean };
-export type VsPrefs = { semitones: number; rate: number; channels: Record<string, ChannelMix>; master?: number };
+export type MixerPreset = 'tudo' | 'sem_voz' | 'so_base';
+export type VsPrefs = { semitones: number; rate: number; channels: Record<string, ChannelMix>; master?: number; preset?: MixerPreset };
 export const DEFAULT_MIX: ChannelMix = { gain: 1, muted: false, solo: false };
 export const DEFAULT_PREFS: VsPrefs = { semitones: 0, rate: 1, channels: {} };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -87,7 +88,7 @@ export function cleanPrefs(raw: unknown): VsPrefs {
     if (!mix || typeof mix !== 'object') continue;
     channels[id] = { gain: clamp(Number.isFinite(mix.gain) ? mix.gain : 1, 0, 1.5), muted: !!mix.muted, solo: !!mix.solo };
   }
-  return { semitones: clampSemitones(p.semitones ?? 0), rate: clampRate(p.rate ?? 1), channels, ...(typeof p.master === 'number' && Number.isFinite(p.master) ? { master: clamp(p.master, 0, 1.5) } : {}) };
+  return { semitones: clampSemitones(p.semitones ?? 0), rate: clampRate(p.rate ?? 1), channels, ...(typeof p.master === 'number' && Number.isFinite(p.master) ? { master: clamp(p.master, 0, 1.5) } : {}), ...(p.preset === 'tudo' || p.preset === 'sem_voz' || p.preset === 'so_base' ? { preset: p.preset } : {}) };
 }
 export const mixOf = (prefs: VsPrefs, id: string): ChannelMix => prefs.channels[id] ?? DEFAULT_MIX;
 /** Mixing-desk rule: a muted channel is silent; when any channel is in solo, only the solo ones sound. */
@@ -108,7 +109,29 @@ export function applyPreset(stems: StemRef[], prefs: VsPrefs, preset: Preset, st
       : preset === 'sem_canal' ? stem.id === stemId : false;
     channels[stem.id] = { gain: mixOf(prefs, stem.id).gain, muted, solo: false };
   }
-  return { ...prefs, channels };
+  const { preset: _previous, ...rest } = prefs;
+  return preset === 'sem_canal' ? { ...rest, channels } : { ...rest, channels, preset };
+}
+
+/**
+ * Which quick mix the channels currently match, for lighting its button.
+ * Derived from the real mute/solo state, so a manual channel change turns
+ * the preset off (custom mix); the stored preset only breaks ties when two
+ * presets produce the same mix (e.g. "sem voz" on a VS with no guide voice
+ * sounds exactly like "tudo ligado").
+ */
+export function activePreset(stems: StemRef[], prefs: VsPrefs): MixerPreset | null {
+  if (!stems.length) return null;
+  const matches = (preset: MixerPreset) => {
+    const expected = applyPreset(stems, prefs, preset).channels;
+    return stems.every((stem) => {
+      const now = mixOf(prefs, stem.id); const want = expected[stem.id];
+      return !!want && now.muted === want.muted && now.solo === want.solo;
+    });
+  };
+  const found = (['sem_voz', 'so_base', 'tudo'] as MixerPreset[]).filter(matches);
+  if (!found.length) return null;
+  return prefs.preset && found.includes(prefs.preset) ? prefs.preset : (found[0] ?? null);
 }
 
 const root = (key: string): number => {

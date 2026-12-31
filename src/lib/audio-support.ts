@@ -66,6 +66,11 @@ export function hasAudioSupport(song: { audioUrl?: string; audioPath?: string; l
   return !!(song.audioUrl || song.audioPath || song.localAudioName);
 }
 
+/** Anything the play button can start: support audio or a personal VS. */
+export function hasPlayableAudio(song: { audioUrl?: string; audioPath?: string; localAudioName?: string; vsId?: string }): boolean {
+  return hasAudioSupport(song) || !!song.vsId;
+}
+
 const AUDIO_KEYS = ['audioUrl', 'audioPath', 'audioName', 'audioSize', 'localAudioName', 'localAudioSize'] as const;
 /** The audio files attached to a song: the community playback and the personal file kept on this device. */
 export type AudioFilesInfo = { audioPath?: string; audioName?: string; audioSize?: number; localAudioName?: string; localAudioSize?: number };

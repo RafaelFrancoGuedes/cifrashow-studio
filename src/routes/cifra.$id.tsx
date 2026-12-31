@@ -19,7 +19,7 @@ import { AudioPlayButton, useAudio } from "@/components/AudioPlayer";
 import { AudioSyncBar } from "@/components/AudioSync";
 import { AudioSupportEditor } from "@/components/AudioSupportEditor";
 import { VsPanel } from "@/components/VsPanel";
-import { hasAudioSupport } from "@/lib/audio-support";
+import { hasAudioSupport, hasPlayableAudio } from "@/lib/audio-support";
 import { useAudioFollow } from "@/hooks/use-audio-follow";
 import { useCatalogAudio } from "@/hooks/use-catalog-audio";
 import { useShareSong } from "@/hooks/use-share-song";
@@ -52,7 +52,7 @@ function CifraPage() {
   useCatalogAudio(song);
   // A sheet with audio opens with both bars: the audio player, ready and small, above the scrolling one.
   const { offer, vsDisplayShift, vsState } = useAudio();
-  const withAudio = !!song && hasAudioSupport(song);
+  const withAudio = !!song && hasPlayableAudio(song);
   useEffect(() => { offer(withAudio && song ? song : null); }, [offer, withAudio, song]);
   useEffect(() => () => offer(null), [offer]);
   useWakeLock(true);

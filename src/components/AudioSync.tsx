@@ -26,7 +26,9 @@ export function AudioSyncBar({ song, content, onDone }: { song: Song; content: s
   const target = place !== null && lines.includes(place) ? place : null;
   const [editing, setEditing] = useState(false);
   const started = useRef(false);
-  useEffect(() => { if (!started.current) { started.current = true; if (!mine) audio.open(song); } }, [audio, mine, song]);
+  // Mark against the recording that will actually play: the chosen source
+  // (personal VS first), never silently the YouTube link.
+  useEffect(() => { if (!started.current) { started.current = true; if (!mine) audio.openSource(song); } }, [audio, mine, song]);
   // Marking may run slower; leaving the marking always returns the audio to its normal speed.
   const { setRate } = audio;
   useEffect(() => () => setRate(1), [setRate]);
@@ -135,6 +137,7 @@ function SyncTimes({ open, onOpenChange, song, blocks, lines, marks, save, clear
           <DialogTitle>Ajustar sincronização</DialogTitle>
           <DialogDescription>Escreva o segundo exato em que cada linha começa. Linhas sem tempo dividem o intervalo entre as marcadas.</DialogDescription>
         </DialogHeader>
+        {audio.media?.kind === 'vs' && !!marks.length && <p className="text-sm text-muted-foreground">Você está ouvindo o VS. Se as marcas foram feitas em outra gravação e ficarem deslocadas, use o Mover tudo abaixo.</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <span className="mr-auto font-semibold">Mover tudo</span>
           {[-0.5, -0.1, 0.1, 0.5].map((step) => (

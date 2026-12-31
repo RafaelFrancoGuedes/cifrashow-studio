@@ -14,6 +14,13 @@ describe('áudio no Modo Show', () => {
     expect(audio.offer).toHaveBeenLastCalledWith(song);
     unmount();
   });
+  it('oferece o player para música só com VS pessoal (caso Tijolão)', () => {
+    const { audioUrl: _url, ...rest } = song;
+    const vsOnly = { ...rest, title: 'Tijolão', vsId: 'vs-tijolao', audioSource: 'vs' as const };
+    const { unmount } = renderHook(() => useShowAudio(vsOnly));
+    expect(audio.offer).toHaveBeenLastCalledWith(vsOnly);
+    unmount();
+  });
   it('não mostra o player para uma música sem áudio', () => {
     const { audioUrl: _url, ...silent } = song;
     const { unmount } = renderHook(() => useShowAudio(silent));
