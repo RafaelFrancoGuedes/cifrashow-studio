@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPreset, channelGains, checkStems, clampRate, clampSemitones, cleanPrefs, countdownSeconds, countdownStep, keyDistance, marksFit, memoryPlan, pickSource, pitchFactor, suggestChannel, vsDisplayTranspose, vsKeyLabel, vsPosition, type VsPrefs } from './vs';
+import { activePreset, applyPreset, channelGains, checkStems, clampRate, clampSemitones, cleanPrefs, countdownSeconds, countdownStep, keyDistance, marksFit, memoryPlan, pickSource, pitchFactor, suggestChannel, vsDisplayTranspose, vsKeyLabel, vsPosition, type VsPrefs } from './vs';
 
 const stem = (name: string, over: Partial<{ size: number; duration: number; channelKey: string; label: string }> = {}) => ({ name, size: 3_000_000, duration: 200, ...suggestChannel(name), channelKey: suggestChannel(name).key, ...over });
 
@@ -55,6 +55,31 @@ describe('mixer', () => {
     expect(channelGains(ids, applyPreset(stems, start, 'so_base'))).toEqual({ voz: 0, bat: 1, bx: 1, vio: 0 });
     expect(channelGains(ids, applyPreset(stems, start, 'sem_canal', 'bx'))).toEqual({ voz: 1, bat: 1, bx: 0, vio: 0.5 });
     expect(channelGains(ids, applyPreset(stems, applyPreset(stems, start, 'so_base'), 'tudo'))).toEqual({ voz: 1, bat: 1, bx: 1, vio: 0.5 });
+  });
+  it('preset vigente acende e mexer no canal na mão apaga (personalizado)', () => {
+    const stems = [{ id: 'voz', channelKey: 'voz_guia' }, { id: 'bat', channelKey: 'bateria' }, { id: 'bx', channelKey: 'baixo' }, { id: 'vio', channelKey: 'violao' }];
+    const semVoz = applyPreset(stems, prefs({}), 'sem_voz');
+    expect(semVoz.preset).toBe('sem_voz');
+    expect(activePreset(stems, semVoz)).toBe('sem_voz');
+    expect(activePreset(stems, applyPreset(stems, prefs({}), 'so_base'))).toBe('so_base');
+    expect(activePreset(stems, applyPreset(stems, prefs({}), 'tudo'))).toBe('tudo');
+    // Manual mute/solo after the preset: no preset matches anymore.
+    const manual = { ...semVoz, channels: { ...semVoz.channels, bat: { gain: 1, muted: true, solo: false } } };
+    expect(activePreset(stems, manual)).toBeNull();
+    // A manual change that lands exactly on another preset lights that one.
+    const virouBase = { ...semVoz, channels: { ...semVoz.channels, vio: { gain: 1, muted: true, solo: false } } };
+    expect(activePreset(stems, virouBase)).toBe('so_base');
+    const solo = { ...semVoz, channels: { ...semVoz.channels, bx: { gain: 1, muted: false, solo: true } } };
+    expect(activePreset(stems, solo)).toBeNull();
+    // Volume alone does not turn the preset off.
+    const volume = { ...semVoz, channels: { ...semVoz.channels, vio: { gain: 0.4, muted: false, solo: false } } };
+    expect(activePreset(stems, volume)).toBe('sem_voz');
+    // No guide voice (Tijolão): "sem voz" sounds like "tudo"; the clicked one stays lit.
+    const tijolao = [{ id: 'click', channelKey: 'click' }, { id: 'vio', channelKey: 'violao' }];
+    expect(activePreset(tijolao, applyPreset(tijolao, prefs({}), 'sem_voz'))).toBe('sem_voz');
+    expect(activePreset(tijolao, applyPreset(tijolao, prefs({}), 'tudo'))).toBe('tudo');
+    expect(cleanPrefs({ preset: 'sem_voz' }).preset).toBe('sem_voz');
+    expect(cleanPrefs({ preset: 'outro' }).preset).toBeUndefined();
   });
   it('limpa preferências inválidas', () => {
     expect(cleanPrefs(undefined)).toEqual({ semitones: 0, rate: 1, channels: {} });
